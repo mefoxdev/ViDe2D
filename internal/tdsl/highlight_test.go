@@ -138,12 +138,12 @@ func TestHighlightUnicodeColumns(t *testing.T) {
 }
 
 func TestHighlightMultiline(t *testing.T) {
-	src := "when start\r\n  show\r\n\r\n  # c\n"
+	src := "when start\r\n\tshow\r\n\r\n\t# c\n"
 	res := Highlight(src)
 	if len(res) != 5 {
 		t.Fatalf("lines = %d", len(res))
 	}
-	if len(res[1]) != 1 || res[1][0].Kind != KindCommand || res[1][0].Start != 2 || res[1][0].End != 6 {
+	if len(res[1]) != 1 || res[1][0].Kind != KindCommand || res[1][0].Start != 1 || res[1][0].End != 5 {
 		t.Errorf("line1 = %v", res[1])
 	}
 	if len(res[2]) != 0 || len(res[4]) != 0 {
@@ -167,8 +167,8 @@ func TestHighlightSpansOrdered(t *testing.T) {
 }
 
 func hlBigSource(lines int) string {
-	block := []string{"when key space pressed", "  if hp <= 0 and not dead", "    print \"Счёт: {coins * 10} #1\" # коммент",
-		"  move right by speed per second avoiding \"wall\"", "  x += abs(y) * 2.5"}
+	block := []string{"when key space pressed", "\tif hp <= 0 and not dead", "\t\tprint \"Счёт: {coins * 10} #1\" # коммент",
+		"\tmove right by speed per second avoiding \"wall\"", "\tx += abs(y) * 2.5"}
 	out := make([]string, lines)
 	for i := range out {
 		out[i] = block[i%len(block)]

@@ -4,6 +4,7 @@ package main
 import (
 	"log"
 	"os"
+	"runtime/debug"
 
 	"github.com/hajimehoshi/ebiten/v2"
 
@@ -12,6 +13,9 @@ import (
 
 // usage: vide-studio [project.vide.json]
 func main() {
+	// A soft limit: the collector works harder near it instead of growing the
+	// heap until the system kills the process.
+	debug.SetMemoryLimit(1536 << 20)
 	path := "project.vide.json"
 	if len(os.Args) > 1 {
 		path = os.Args[1]

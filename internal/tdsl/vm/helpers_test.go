@@ -114,7 +114,7 @@ func runStart(t testing.TB, body string) ([]string, []*Error) {
 func indent(s string) string {
 	var b strings.Builder
 	for _, l := range strings.Split(strings.TrimRight(s, "\n"), "\n") {
-		b.WriteString("  " + l + "\n")
+		b.WriteString("\t" + l + "\n")
 	}
 	return b.String()
 }

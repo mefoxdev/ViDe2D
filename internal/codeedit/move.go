@@ -219,7 +219,7 @@ func (b *Buffer) MoveWordRight(extend bool) {
 func (b *Buffer) MoveHome(extend bool) {
 	b.ensure()
 	p := b.clamp(b.cur)
-	f := leadingSpaces(b.lines[p.Line])
+	f := leadingIndent(b.lines[p.Line])
 	if p.Col == f {
 		p.Col = 0
 	} else {
@@ -290,9 +290,9 @@ func (b *Buffer) SelectLine(line int) {
 	b.SetSelection(p, Pos{p.Line, len(b.lines[p.Line])})
 }
 
-func leadingSpaces(l []rune) int {
+func leadingIndent(l []rune) int {
 	n := 0
-	for n < len(l) && l[n] == ' ' {
+	for n < len(l) && (l[n] == ' ' || l[n] == '\t') {
 		n++
 	}
 	return n
@@ -306,4 +306,42 @@ func (b *Buffer) Selected() string {
 		return ""
 	}
 	return string(b.textRange(s, e))
+}
+
+// VisualCol переводит колонку в рунах (col) в колонку на экране: символ табуляции
+// занимает TabWidth колонок, остальные символы — по одной.
+func VisualCol(line []rune, col int) int {
+	v := 0
+	for i := 0; i < col && i < len(line); i++ {
+		if line[i] == '\t' {
+			v += TabWidth
+		} else {
+			v++
+		}
+	}
+	if col > len(line) {
+		v += col - len(line)
+	}
+	return v
+}
+
+// ColAtVisual — обратное преобразование для мыши: ближайшая граница символа к
+// экранной колонке v (с дробной частью; середина символа округляется вправо).
+// Результат — колонка в рунах от 0 до len(line).
+func ColAtVisual(line []rune, v float64) int {
+	if v <= 0 {
+		return 0
+	}
+	x := 0.0
+	for i, r := range line {
+		w := 1.0
+		if r == '\t' {
+			w = TabWidth
+		}
+		if v < x+w/2 {
+			return i
+		}
+		x += w
+	}
+	return len(line)
 }

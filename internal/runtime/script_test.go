@@ -67,12 +67,12 @@ func steps(t *testing.T, w *World, n int) {
 func TestScriptMovesWithKeys(t *testing.T) {
 	w, in, sink := scriptWorld(t, 60, map[string]string{"hero": `var speed = 60
 when key right held
-  move right by speed per second
+	move right by speed per second
 when key left held
-  move left by speed per second
-  flip = yes
+	move left by speed per second
+	flip = yes
 when key space pressed
-  y += 10
+	y += 10
 `}, []string{"hero"})
 	hero := find(w, "hero")
 	steps(t, w, 5)
@@ -99,7 +99,7 @@ when key space pressed
 }
 
 func TestKeyEdgeIsSeenByExactlyOneStep(t *testing.T) {
-	w, in, _ := scriptWorld(t, 60, map[string]string{"a": "when key space pressed\n  x += 1\nwhen key space released\n  y += 1\n"}, []string{"a"})
+	w, in, _ := scriptWorld(t, 60, map[string]string{"a": "when key space pressed\n\tx += 1\nwhen key space released\n\ty += 1\n"}, []string{"a"})
 	a := find(w, "a")
 	sim := NewSim(w)
 	in.Press("space")
@@ -135,7 +135,7 @@ func TestKeyEdgeIsSeenByExactlyOneStep(t *testing.T) {
 
 func TestFrameOrderAcrossObjects(t *testing.T) {
 	body := func(n string) string {
-		return fmt.Sprintf("when update\n  print \"%s update\"\nwhen key space held\n  print \"%s input\"\nwhen start\n  print \"%s start\"\nwhen every 1 seconds\n  print \"%s timer\"\n", n, n, n, n)
+		return fmt.Sprintf("when update\n\tprint \"%s update\"\nwhen key space held\n\tprint \"%s input\"\nwhen start\n\tprint \"%s start\"\nwhen every 1 seconds\n\tprint \"%s timer\"\n", n, n, n, n)
 	}
 	w, in, sink := scriptWorld(t, 60, map[string]string{"a": body("A"), "b": body("B")}, []string{"a", "b"})
 	in.Press("space")
@@ -156,9 +156,9 @@ func TestFrameOrderAcrossObjects(t *testing.T) {
 
 func TestBrokenScriptRunsWithoutItAndOthersWork(t *testing.T) {
 	w, _, sink := scriptWorld(t, 60, map[string]string{
-		"bad":  "when update\n  x += lives\n", // lives: unknown
-		"good": "when update\n  x += 1\n",
-		"gone": "when update\n  x += 1\n",
+		"bad":  "when update\n\tx += lives\n", // lives: unknown
+		"good": "when update\n\tx += 1\n",
+		"gone": "when update\n\tx += 1\n",
 	}, []string{"bad", "good", "gone", "plain"})
 	steps(t, w, 3)
 	if find(w, "good").X != 100+3 || find(w, "bad").X != 0 {
@@ -179,7 +179,7 @@ func TestBrokenScriptRunsWithoutItAndOthersWork(t *testing.T) {
 
 func TestRuntimeErrorsAreLoggedOnceWithHandlerAndGameContinues(t *testing.T) {
 	w, _, sink := scriptWorld(t, 60, map[string]string{
-		"a": "var items = [1, 2]\nwhen update\n  x += 1\n  print items[0]\n",
+		"a": "var items = [1, 2]\nwhen update\n\tx += 1\n\tprint items[0]\n",
 	}, []string{"a"})
 	steps(t, w, 100)
 	if find(w, "a").X != 100 {
@@ -198,8 +198,8 @@ func TestRuntimeErrorsAreLoggedOnceWithHandlerAndGameContinues(t *testing.T) {
 
 func TestDestroyHappensAtEndOfFrame(t *testing.T) {
 	w, in, sink := scriptWorld(t, 60, map[string]string{
-		"a": "when key space pressed\n  destroy\n  print \"a still runs\"\n",
-		"b": "when update\n  print \"b sees {x}\"\n",
+		"a": "when key space pressed\n\tdestroy\n\tprint \"a still runs\"\n",
+		"b": "when update\n\tprint \"b sees {x}\"\n",
 	}, []string{"a", "b"})
 	before := w.Len()
 	in.Press("space")
@@ -218,7 +218,7 @@ func TestDestroyHappensAtEndOfFrame(t *testing.T) {
 
 func TestScriptsSeeDeterministicRandomFromWorldSeed(t *testing.T) {
 	run := func() string {
-		w, _, sink := scriptWorld(t, 60, map[string]string{"a": "when start\n  print random(1, 1000)\n  print random(1, 1000)\n"}, []string{"a"})
+		w, _, sink := scriptWorld(t, 60, map[string]string{"a": "when start\n\tprint random(1, 1000)\n\tprint random(1, 1000)\n"}, []string{"a"})
 		steps(t, w, 1)
 		return sink.all()
 	}
@@ -228,7 +228,7 @@ func TestScriptsSeeDeterministicRandomFromWorldSeed(t *testing.T) {
 }
 
 func TestSameScriptSameResultAtAllTickRates(t *testing.T) {
-	src := "var speed = 90\nwhen key right held\n  move right by speed per second\nwhen every 0.5 seconds\n  y += 1\n"
+	src := "var speed = 90\nwhen key right held\n\tmove right by speed per second\nwhen every 0.5 seconds\n\ty += 1\n"
 	for _, rate := range []int{60, 90, 120} {
 		w, in, sink := scriptWorld(t, rate, map[string]string{"a": src}, []string{"a"})
 		in.Press("right")
@@ -249,15 +249,15 @@ func TestPropertiesFromScripts(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, "assets/hero.png", "x") // content never decoded in this test
 	write(t, root, "scripts/a.tdsl", `when start
-  text = "n{width}"
-  tint = "#102030"
-  tag = "good"
-  font_size = 12.4
-  image = "hero.png"
-  visible = no
+	text = "n{width}"
+	tint = "#102030"
+	tag = "good"
+	font_size = 12.4
+	image = "hero.png"
+	visible = no
 when update
-  print image
-  image = "missing.png"
+	print image
+	image = "missing.png"
 `)
 	write(t, root, "project.vide.json", doc("scene", "", sprite("a", 0, 0, `,"script":"scripts/a.tdsl"`)))
 	sink := &logSink{}
@@ -284,7 +284,7 @@ func TestKeyTableCoversTheSpec(t *testing.T) {
 	if KnownKey("rigth") || KnownKey("") {
 		t.Error("bad key accepted")
 	}
-	w, _, sink := scriptWorld(t, 60, map[string]string{"a": "when key spce pressed\n  x += 1\n"}, []string{"a"})
+	w, _, sink := scriptWorld(t, 60, map[string]string{"a": "when key spce pressed\n\tx += 1\n"}, []string{"a"})
 	steps(t, w, 1)
 	if sink.count("не знаю клавишу «spce»") != 1 {
 		t.Fatalf("log: %s", sink.all())
@@ -372,7 +372,7 @@ func TestFrameBudgetSkipsAreReportedOnce(t *testing.T) {
 	for i := 0; i < 8; i++ {
 		n := fmt.Sprintf("s%d", i)
 		order = append(order, n)
-		scripts[n] = "when update\n  while yes\n    x += 1\n"
+		scripts[n] = "when update\n\twhile yes\n\t\tx += 1\n"
 	}
 	w, _, sink := scriptWorld(t, 60, scripts, order)
 	steps(t, w, 2)

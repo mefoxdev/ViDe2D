@@ -96,7 +96,13 @@ const (
 	EventStopTouching
 	EventMessage
 	EventEvery
+	EventCollide // «when collide "правило"»: твёрдый контакт (docs/physics.md)
+	EventUI      // события узла интерфейса: press, changed, focus, blur, submit, closed, item selected/activated (docs/ui.md)
 )
+
+// UIEventNames — имена событий интерфейса в Handler.Name (EventUI), в порядке справочника.
+// «when item selected» хранится как «item_selected».
+var UIEventNames = []string{"press", "changed", "focus", "blur", "submit", "closed", "item_selected", "item_activated", "confirmed", "context"}
 
 // KeyState — состояние клавиши в событии «when key ...».
 type KeyState string
@@ -116,6 +122,7 @@ type Handler struct {
 	Event EventKind
 	Key   string
 	State KeyState
+	Name  string // для EventUI: имя события из UIEventNames
 	Arg   Expr
 	Body  []Stmt
 }
@@ -200,6 +207,12 @@ type Move struct {
 	Dir, By, Avoiding Expr
 }
 
+// MoveSlide — «move and slide by dx, dy»: сдвиг физического тела со скольжением.
+type MoveSlide struct {
+	Pos
+	X, Y Expr
+}
+
 // MoveTo — «move to x, y».
 type MoveTo struct {
 	Pos
@@ -239,6 +252,12 @@ type Play struct {
 
 // StopMusic — «stop music».
 type StopMusic struct{ Pos }
+
+// Toast — «show toast "текст"»: короткое сообщение поверх интерфейса.
+type Toast struct {
+	Pos
+	Text Expr
+}
 
 // Print — «print значение».
 type Print struct {
@@ -294,6 +313,7 @@ func (*Return) stmtNode()        {}
 func (*ExprStmt) stmtNode()      {}
 func (*Move) stmtNode()          {}
 func (*MoveTo) stmtNode()        {}
+func (*MoveSlide) stmtNode()     {}
 func (*SlideTo) stmtNode()       {}
 func (*Turn) stmtNode()          {}
 func (*Show) stmtNode()          {}
@@ -302,6 +322,7 @@ func (*Destroy) stmtNode()       {}
 func (*Play) stmtNode()          {}
 func (*StopMusic) stmtNode()     {}
 func (*Print) stmtNode()         {}
+func (*Toast) stmtNode()         {}
 func (*Send) stmtNode()          {}
 func (*Wait) stmtNode()          {}
 func (*GoToScene) stmtNode()     {}

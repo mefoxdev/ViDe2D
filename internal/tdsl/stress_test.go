@@ -34,21 +34,21 @@ func pipeline(t *testing.T, name, src string) {
 // TestStress проверяет, что патологический ввод обрабатывается без паники и зависания.
 func TestStress(t *testing.T) {
 	inputs := map[string]string{
-		"скобки":  "when start\n  print " + strings.Repeat("(", 200000) + "\n",
-		"вставки": "when start\n  print " + strings.Repeat("\"{", 100000) + "\n",
+		"скобки":  "when start\n\tprint " + strings.Repeat("(", 200000) + "\n",
+		"вставки": "when start\n\tprint " + strings.Repeat("\"{", 100000) + "\n",
 		"отступ":  "when start\n" + strings.Repeat(" ", 1000000) + "hide\n",
 		"лесенка": func() string {
 			var b strings.Builder
 			for i := 0; i < 900; i++ {
-				b.WriteString(strings.Repeat("  ", i) + "if a\n")
+				b.WriteString(strings.Repeat("\t", i) + "if a\n")
 			}
 			return b.String()
 		}(),
-		"минусы":      "when start\n  print " + strings.Repeat("-", 200000) + "1\n",
-		"not":         "when start\n  print " + strings.Repeat("not ", 100000) + "a\n",
-		"много_строк": strings.Repeat("when start\n  hide\n", 50000),
+		"минусы":      "when start\n\tprint " + strings.Repeat("-", 200000) + "1\n",
+		"not":         "when start\n\tprint " + strings.Repeat("not ", 100000) + "a\n",
+		"много_строк": strings.Repeat("when start\n\thide\n", 50000),
 		// левые цепочки: допустимая длина, слишком длинная и файл больше 2 МБ
-		"цепочка_в_пределе":   "var a = 1" + strings.Repeat("+1", maxChain-1) + "\nwhen start\n  print a\n",
+		"цепочка_в_пределе":   "var a = 1" + strings.Repeat("+1", maxChain-1) + "\nwhen start\n\tprint a\n",
 		"цепочка_длинная":     "var a = 1" + strings.Repeat("+1", 100000) + "\n",
 		"цепочка_огромная":    "var a = 1" + strings.Repeat("+1", 6_000_000) + "\n",
 		"цепочка_умножений":   "var a = 1" + strings.Repeat("*1", 100000) + "\n",
@@ -58,7 +58,7 @@ func TestStress(t *testing.T) {
 		"цепочка_в_тексте":    "var a = \"{1" + strings.Repeat("+1", 100000) + "}\"\n",
 		"цепочки_во_вложении": "var a = " + strings.Repeat("(1"+strings.Repeat("+1", 9000), 30) + strings.Repeat(")", 30) + "\n",
 		"длинный_список":      "var a = [" + strings.Repeat("1,", 200000) + "1]\n",
-		"вызов_цепочкой":      "when start\n  print " + strings.Repeat("f(", 60) + strings.Repeat(")", 60) + "\n",
+		"вызов_цепочкой":      "when start\n\tprint " + strings.Repeat("f(", 60) + strings.Repeat(")", 60) + "\n",
 	}
 	for name, src := range inputs {
 		t.Run(name, func(t *testing.T) { pipeline(t, name, src) })

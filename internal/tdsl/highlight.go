@@ -58,10 +58,10 @@ var (
 		avoiding key held pressed released touch start update click message every`)
 	hlCommands = hlSet(`move show hide destroy spawn play print send wait slide turn go restart
 		remember add remove clear sort shuffle`)
-	hlEventWords = hlSet(`start update key click touch stop touching message every pressed released held`)
+	hlEventWords = hlSet(`start update key click touch stop touching message every collide pressed released held press changed focus blur submit closed item selected activated confirmed context toast`)
 	hlBuiltins   = hlSet(`abs min max round floor ceil sqrt sin cos random pick upper lower number
 		find all count exists distance touching opposite recall`)
-	hlProperties = hlSet(`x y width height angle visible image tint flip layer tag name text font_size`)
+	hlProperties = hlSet(`x y width height angle visible image tint flip layer tag name text font_size on_floor on_wall on_ceiling`)
 	hlDirections = hlSet(`left right up down`)
 	hlLiterals   = hlSet(`yes no nothing`)
 	hlSelfWords  = hlSet(`self other value mouse`)

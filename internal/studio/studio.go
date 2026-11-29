@@ -16,11 +16,12 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
-	"github.com/vide2d/vide-studio/internal/assets"
+	"github.com/mefoxdev/vide-formats/assets"
 	"github.com/vide2d/vide-studio/internal/dock"
-	"github.com/vide2d/vide-studio/internal/project"
-	"github.com/vide2d/vide-studio/internal/projfs"
-	"github.com/vide2d/vide-studio/internal/scene"
+	"github.com/mefoxdev/vide-formats/phys"
+	"github.com/mefoxdev/vide-formats/project"
+	"github.com/mefoxdev/vide-formats/projfs"
+	"github.com/mefoxdev/vide-formats/scene"
 	"github.com/vide2d/vide-studio/internal/ui"
 )
 
@@ -46,6 +47,8 @@ const (
 	Mode2D ViewMode = iota
 	// ModeBlueprint shows every object as a labelled box with its size.
 	ModeBlueprint
+	// ModeUI shows the UI of the document as the runtime draws it (ui_preview.go).
+	ModeUI
 )
 
 // blueprintNodeSize is the box size used for objects without a size of their own.
@@ -71,10 +74,32 @@ type Studio struct {
 	grabX, grabY     int
 
 	treeScroll int
+	uiInsp     uiInspState  // the UI part of the inspector (ui_inspector.go)
+	projCtx    projCtxState // right-click menu of a theme file
+	themeSmp   themeSample  // the sample widgets of the Theme panel
+	themeEd    themeDoc     // the open theme document (theme_ui.go)
+	uiHas      uiHasCache   // hasUI cache
+	uiPrev     uiPreview    // the UI view of the viewport (ui_preview.go)
+	uiVer      int          // bumped by edits; the UI preview rebuilds when it changes
+	tree       treeState    // scene tree panel: collapsing, drag and drop, rename (tree_ui.go)
 	mode       ViewMode
 	dock       *dock.Dock
 	tex        *textures
 	code       code
+	vimg       vimgState
+	vimgPrefs  vimgPrefs
+	vimgOut    map[string]string // .vimg -> PNG its Export PNG wrote this session
+	oldVer     map[string]int    // documents opened from an older format: path -> version
+	prefs      studioPrefs       // saved viewport toggles (studio.json)
+	inspScroll int               // inspector scroll, pixels
+	inspFor    *scene.Node       // the node the inspector scroll belongs to
+	ruleUI     ruleEditorState   // collision rule editor (physics_ui.go)
+	shapeC     shapeCache        // collision overlay shapes of the last frames
+	shapeGen   int               // bumped by edits that change shapes
+	flatCut    bool              // the last flatten stopped at its budget
+	overhangs  int               // colliders that stick out of their chunk (last overlay walk)
+	primCache  map[*phys.Shape]primEntry
+	projTags   projTagCache // tags used in the project, for rule suggestions
 	proj       projState
 	vp         image.Rectangle // viewport content rect (below the tabs) from the last frame
 
@@ -106,6 +131,8 @@ func New(path string) *Studio {
 	}
 	s := &Studio{ui: ui.New(), zoom: 2, path: path}
 	s.dock = dock.New(loadLayout(), panelTitles)
+	s.vimgPrefs = loadVimgPrefs(vimgPrefsPath())
+	s.prefs = loadStudioPrefs(studioPrefsPath())
 	s.proj.dir = projDirFor(path)
 	s.tex = newTextures(s.proj.dir)
 	loaded := false
@@ -130,6 +157,9 @@ func New(path string) *Studio {
 		s.scene = demoScene()
 	}
 	s.sel = s.scene.Root
+	if loaded && hasUINode(s.scene.Root) {
+		s.mode = ModeUI // a document with a UI opens in the UI view
+	}
 	if !loaded && len(s.scene.Root.Children) > 0 {
 		s.sel = s.scene.Root.Children[0]
 	}
@@ -189,6 +219,9 @@ func (s *Studio) revert() {
 		return
 	}
 	s.scene, s.sel, s.dragging = sc, sc.Root, nil
+	s.tree.cancel()
+	s.tree.collapsed = nil
+	s.touchShapes()
 	s.saved, _ = project.Marshal(sc)
 	s.dirty = false
 	s.refCache = nil
@@ -242,16 +275,22 @@ func (s *Studio) Update() error {
 	}
 	// While a menu or dialog is open the panels must not see clicks or scrolling.
 	modal := s.modalOpen()
-	pressed, wheel := u.Pressed, u.Wheel
+	pressed, wheel, rpressed := u.Pressed, u.Wheel, u.RightPressed
 	if modal {
-		u.Pressed, u.Wheel = false, 0
+		u.Pressed, u.Wheel, u.RightPressed = false, 0, false
 		s.code.focus, u.External = false, false
+		s.vimg.focus = false
+	}
+
+	if !modal {
+		s.flushPendingEdit() // before anything in this frame changes the selection
 	}
 
 	toolbar := image.Rect(0, 0, s.w, toolbarH)
 	rects := s.dock.Update(u, image.Rect(0, toolbarH, s.w, s.h))
 
 	s.vp = image.Rectangle{}
+	s.treeFrameStart()
 	if r, ok := rects[panelViewport]; ok {
 		body := s.docTabs(r)
 		s.vp = body
@@ -273,8 +312,22 @@ func (s *Studio) Update() error {
 		s.code.focus = false
 		u.External = false
 	}
+	vimgShown := false
+	if r, ok := rects[panelVimg]; ok {
+		s.vimgPanel(r)
+		vimgShown = true
+	} else {
+		s.vimg.focus = false
+		s.vimg.cancelDrag()
+	}
 	if r, ok := rects[panelProject]; ok {
 		s.projPanel(r)
+	}
+	themeKeys := false // Ctrl+S belongs to the Theme panel: it is shown and under the mouse (or alone)
+	if r, ok := rects[panelTheme]; ok {
+		s.themePanel(r)
+		_, vp := rects[panelViewport]
+		themeKeys = s.themeEd.open() && (u.Hover(r) || !vp)
 	}
 	s.projDrag()
 	s.dock.DrawOverlay(u)
@@ -284,14 +337,21 @@ func (s *Studio) Update() error {
 		}
 	}
 	if !modal {
-		if inpututil.IsKeyJustPressed(ebiten.KeyTab) && !u.Focused() {
-			s.mode = 1 - s.mode
+		vimgActive := vimgShown && s.vimg.focus && s.vimg.open()
+		if inpututil.IsKeyJustPressed(ebiten.KeyTab) && !u.Focused() && !vimgActive && plainTab(ebiten.IsKeyPressed(ebiten.KeyControl), ebiten.IsKeyPressed(ebiten.KeyShift), ebiten.IsKeyPressed(ebiten.KeyAlt)) {
+			s.mode = s.nextMode()
 		}
 		if ebiten.IsKeyPressed(ebiten.KeyControl) && inpututil.IsKeyJustPressed(ebiten.KeyS) && !u.Focused() {
-			s.save()
+			if vimgActive { // Ctrl+S saves what the user is working on
+				s.saveVimg()
+			} else if themeKeys {
+				s.saveThemeCmd()
+			} else {
+				s.save()
+			}
 		}
 	}
-	u.Pressed, u.Wheel = pressed, wheel
+	u.Pressed, u.Wheel, u.RightPressed = pressed, wheel, rpressed
 	s.modalUI()
 	s.updateDirty()
 	s.pollPlay()
@@ -312,6 +372,13 @@ func (s *Studio) confirmClose() bool {
 	}
 	if s.code.dirty() {
 		names = append(names, "script "+s.code.rel)
+	}
+	if s.themeEd.dirty() {
+		names = append(names, "theme "+s.themeEd.rel)
+	}
+	s.vimg.finishStroke() // a stroke still being drawn belongs to the image
+	if s.vimg.dirty() {
+		names = append(names, "image "+s.vimg.rel)
 	}
 	if len(names) == 0 || (s.closeWarnAt != 0 && s.tick-s.closeWarnAt < 600) {
 		return true
@@ -334,10 +401,13 @@ func (s *Studio) toolbar(r image.Rectangle) {
 	for _, m := range []struct {
 		label string
 		mode  ViewMode
-	}{{"2D", Mode2D}, {"Blueprint", ModeBlueprint}} {
+	}{{"2D", Mode2D}, {"Blueprint", ModeBlueprint}, {"UI", ModeUI}} {
 		w := 70
 		if m.mode == ModeBlueprint {
 			w = 90
+		}
+		if m.mode == ModeUI {
+			w = 50
 		}
 		b := image.Rect(x, r.Min.Y+6, x+w, r.Max.Y-6)
 		x += w + 6
@@ -358,6 +428,13 @@ func (s *Studio) toolbar(r image.Rectangle) {
 			s.Logf("Images: %s", m.mode)
 		}
 	}
+	x += 14
+	if b := image.Rect(x, r.Min.Y+6, x+104, r.Max.Y-6); u.Toggle(b, "Collisions", s.prefs.ShowCollisions) {
+		s.prefs.ShowCollisions = !s.prefs.ShowCollisions
+		s.saveStudioPrefs()
+		s.Logf("Show collisions: %v", map[bool]string{true: "on", false: "off"}[s.prefs.ShowCollisions])
+	}
+	x += 104 + 6
 	x += 14
 	if btn("Layout", 70, true) {
 		s.dock.Root = defaultLayout()
@@ -383,55 +460,6 @@ func (s *Studio) toolbar(r image.Rectangle) {
 	u.Text(image.Rect(s.w-260, r.Min.Y, s.w-8, r.Max.Y), "scene: "+s.scene.Root.Name+map[bool]string{true: " *", false: ""}[s.dirty], u.Theme.TextDim)
 }
 
-func (s *Studio) treePanel(r image.Rectangle) {
-	u := s.ui
-	foot := s.objectFooter(r)
-	c := image.Rect(r.Min.X, r.Min.Y, r.Max.X, foot.Min.Y)
-	if u.Hover(c) && u.Wheel != 0 {
-		s.treeScroll -= int(u.Wheel * 3 * rowH / 2)
-	}
-	total := 0
-	s.scene.Root.Walk(func(*scene.Node, int) { total++ })
-	maxScroll := max(0, total*rowH-c.Dy()+8)
-	s.treeScroll = min(max(s.treeScroll, 0), maxScroll)
-
-	y := c.Min.Y + 4 - s.treeScroll
-	clip := c
-	s.scene.Root.Walk(func(n *scene.Node, depth int) {
-		row := image.Rect(c.Min.X, y, c.Max.X, y+rowH)
-		y += rowH
-		if row.Max.Y < c.Min.Y || row.Min.Y > c.Max.Y {
-			return
-		}
-		vis := row.Intersect(clip)
-		if u.Pressed && u.Hover(vis) {
-			s.sel = n
-		}
-		if n == s.sel {
-			u.Fill(vis, color.RGBA{0x2f, 0x4a, 0x6e, 0xff})
-		} else if u.Hover(vis) {
-			u.Fill(vis, u.Theme.PanelHead)
-		}
-		icon := "◦"
-		switch n.Kind {
-		case scene.KindSprite:
-			icon = "■"
-		case scene.KindText:
-			icon = "T"
-		case scene.KindInstance:
-			icon = "●"
-		case scene.KindChunk:
-			icon = "□"
-		}
-		label := fmt.Sprintf("%s %s%s", icon, n.Name, marks(n))
-		if n.Kind == scene.KindInstance {
-			label += "  → " + baseNoExt(n.Ref)
-		}
-		tr := image.Rect(row.Min.X+8+depth*16, row.Min.Y, row.Max.X, row.Max.Y)
-		s.clippedText(clip, tr, label, u.Theme.Text)
-	})
-}
-
 // clippedText draws text only inside clip.
 func (s *Studio) clippedText(clip, r image.Rectangle, text string, col color.RGBA) {
 	u := s.ui
@@ -449,14 +477,35 @@ func (s *Studio) inspector(r image.Rectangle) {
 		u.Text(image.Rect(c.Min.X+8, c.Min.Y+4, c.Max.X, c.Min.Y+4+ui.LineHeight), "Nothing selected", u.Theme.TextDim)
 		return
 	}
-	y := c.Min.Y + 6
+	// The inspector scrolls: rows that do not fit are put off screen (they are
+	// still processed, so a field being edited keeps its focus).
+	if n != s.inspFor {
+		s.inspFor, s.inspScroll = n, 0
+	}
+	if u.Hover(c) && u.Wheel != 0 {
+		s.inspScroll -= int(u.Wheel * 3 * rowH / 2)
+	}
+	s.inspScroll = max(s.inspScroll, 0)
+	top := c.Min.Y + 6
+	y := top - s.inspScroll
 	line := func() image.Rectangle {
 		r := image.Rect(c.Min.X+8, y, c.Max.X-8, y+ui.LineHeight)
 		y += ui.LineHeight + 4
+		if r.Min.Y < c.Min.Y || r.Max.Y > c.Max.Y {
+			return r.Add(image.Pt(-100000, 0))
+		}
 		return r
 	}
-	if name, ok := u.Field(fmt.Sprintf("name%d", n.ID), line(), n.Name, false); ok && s.scene.Rename(n, name) {
-		s.Logf("Renamed to %s", n.Name)
+	defer func() {
+		content := y + s.inspScroll - top
+		s.inspScroll = min(s.inspScroll, max(0, content-c.Dy()+24))
+	}()
+	if name, ok := u.Field(fmt.Sprintf("name%d", n.ID), line(), n.Name, false); ok && name != n.Name {
+		if got, err := s.renameNode(n, name); err != nil {
+			s.Logf("Cannot rename %s: %v", n.Name, err)
+		} else {
+			s.Logf("Renamed to %s", got)
+		}
 	}
 	u.Text(line(), "Type: "+string(n.Kind), u.Theme.TextDim)
 	if n == s.scene.Root {
@@ -477,8 +526,24 @@ func (s *Studio) inspector(r image.Rectangle) {
 		}
 		u.Text(line(), fmt.Sprintf("%d×%d tiles (%d×%d px)", scene.ChunkTiles, scene.ChunkTiles, n.W, n.H), u.Theme.TextDim)
 	default:
-		s.stepper(n.ID, line(), "X", &n.X, step)
-		s.stepper(n.ID, line(), "Y", &n.Y, step)
+		if !scene.IsUIKind(n.Kind) { // UI nodes are placed by anchors and offsets, not by X, Y
+			s.stepper(n.ID, line(), "X", &n.X, step)
+			s.stepper(n.ID, line(), "Y", &n.Y, step)
+		}
+	}
+	if scene.IsUIKind(n.Kind) {
+		y += 4
+		s.uiInspector(n, line)
+		y += 6
+	}
+	switch n.Kind {
+	case scene.KindBody:
+		s.bodySection(n, line)
+	case scene.KindCollider:
+		s.colliderSection(n, line, step)
+		y += 6
+		u.Text(line(), "Shift: step 8 • Enter: apply", u.Theme.TextDim)
+		return
 	}
 	if n.Kind == scene.KindInstance {
 		rr := line()
@@ -579,7 +644,7 @@ func (s *Studio) inspector(r image.Rectangle) {
 	if n.Script != "" && !s.scriptExists(n.Script) {
 		u.Text(image.Rect(br.Min.X, br.Min.Y, bx, br.Max.Y), "missing file", color.RGBA{0xff, 0x6b, 0x6b, 0xff})
 	}
-	if n.Parent != nil {
+	if n.Parent != nil && !scene.IsUIKind(n.Kind) { // a UI node cannot be a template
 		tr := line()
 		u.Text(image.Rect(tr.Min.X, tr.Min.Y, tr.Min.X+70, tr.Max.Y), "Template", u.Theme.TextDim)
 		label := "no"
@@ -590,7 +655,7 @@ func (s *Studio) inspector(r image.Rectangle) {
 			n.Template = !n.Template
 		}
 	}
-	if scene.CanBeAlive(n) {
+	if scene.CanBeAlive(n) && !scene.IsUIKind(n.Kind) {
 		ar := line()
 		tw := ar.Dx() - 60
 		u.Text(image.Rect(ar.Min.X, ar.Min.Y, ar.Min.X+tw, ar.Max.Y), u.FitText("Alive (simulate while unloaded)", float64(tw)), u.Theme.TextDim)
@@ -653,9 +718,33 @@ func (s *Studio) toWorld(x, y int) (int, int) {
 		int(math.Floor((float64(y) - s.originY) / float64(s.zoom)))
 }
 
+// plainTab reports whether Tab with these modifiers cycles the view mode:
+// Ctrl+Tab, Shift+Tab and Alt+Tab belong to other things (window managers,
+// focus movement) and are ignored.
+func plainTab(ctrl, shift, alt bool) bool { return !ctrl && !shift && !alt }
+
+// nextMode is the view mode after the current one (Tab): 2D, Blueprint, and
+// the UI view when the document has UI.
+func (s *Studio) nextMode() ViewMode {
+	switch s.mode {
+	case Mode2D:
+		return ModeBlueprint
+	case ModeBlueprint:
+		if s.hasUI() {
+			return ModeUI
+		}
+	}
+	return Mode2D
+}
+
 func (s *Studio) viewport(r image.Rectangle) {
 	u := s.ui
-	if (!s.camMoved || (inpututil.IsKeyJustPressed(ebiten.KeyF) && !u.Focused())) && r.Dx() > 0 {
+	if s.mode == ModeUI {
+		s.uiPreviewView(r)
+		return
+	}
+	s.uiPrev.release() // nothing of the UI view is kept while it is not shown
+	if (!s.camMoved || (inpututil.IsKeyJustPressed(ebiten.KeyF) && !u.Focused() && !s.vimg.focus)) && r.Dx() > 0 {
 		s.camMoved = false
 		s.originX = float64(r.Min.X) + float64(r.Dx()-gameW*s.zoom)/2
 		s.originY = float64(r.Min.Y) + float64(r.Dy()-gameH*s.zoom)/2
@@ -738,12 +827,20 @@ func (s *Studio) viewport(r image.Rectangle) {
 		items = append(items, it)
 	}
 	ox, oy, mode := int(s.originX), int(s.originY), s.mode
+	// collision shapes: all of them when the toggle is on, otherwise only those
+	// of the selected body, so that editing a collider is always visible
+	shapes := s.overlayShapes()
+	note := s.overlayNote()
 	u.Emit(func(d *ebiten.Image) {
 		sub := d.SubImage(r).(*ebiten.Image)
 		if mode == ModeBlueprint {
 			s.drawBlueprint(sub, r, ox, oy, z, items)
 		} else {
 			s.drawViewport(sub, r, ox, oy, z, items)
+		}
+		drawCollisionShapes(sub, r, ox, oy, z, shapes)
+		if note != "" {
+			s.ui.DrawText(sub, note, float64(r.Min.X+8), float64(r.Max.Y-42), warnYellow)
 		}
 	})
 }
@@ -760,17 +857,39 @@ func chunkOf(n *scene.Node) *scene.Node {
 
 // hit returns the topmost selectable node at a world position. Content inside
 // an instance selects the instance; the scene's map background is not selectable.
+// Colliders come last: the outline of a collider (within a few screen pixels)
+// wins over everything, so that it can be picked even over its own sprite, but
+// the inside of a collider is only used when nothing else is there.
 func (s *Studio) hit(wx, wy int) *scene.Node {
-	var found *scene.Node
+	var found, outline, inner *scene.Node
+	tol := 3 / float64(max(s.zoom, 1))
 	for _, f := range s.flatten(s.mode == ModeBlueprint) {
 		if f.owner == nil || f.w <= 0 || f.h <= 0 {
+			continue
+		}
+		if f.n.Kind == scene.KindCollider {
+			if !s.colliderPickable(f.n) {
+				continue
+			}
+			switch colliderHit(f, float64(wx)+0.5, float64(wy)+0.5, tol) {
+			case hitOutline:
+				outline = f.owner
+			case hitInside:
+				inner = f.owner
+			}
 			continue
 		}
 		if wx >= f.x && wx < f.x+f.w && wy >= f.y && wy < f.y+f.h {
 			found = f.owner // later in draw order = on top
 		}
 	}
-	return found
+	switch {
+	case outline != nil:
+		return outline
+	case found != nil:
+		return found
+	}
+	return inner
 }
 
 // gridSize is the tile size of the current document.
@@ -818,6 +937,9 @@ func (s *Studio) drawViewport(d *ebiten.Image, r image.Rectangle, ox, oy, z int,
 				s.ui.DrawText(d, it.n.Name+" → "+baseNoExt(it.n.Ref), float64(it.r.Min.X), float64(it.r.Min.Y-18), colDocObject)
 			}
 			continue
+		}
+		if it.n.Kind == scene.KindCollider {
+			continue // drawn by the collision overlay
 		}
 		if it.n.Kind == scene.KindText {
 			if clip := it.r.Intersect(r); !clip.Empty() {
@@ -974,19 +1096,21 @@ const (
 	panelConsole   dock.PanelID = "console"
 	panelProject   dock.PanelID = "project"
 	panelCode      dock.PanelID = "vcode"
+	panelVimg      dock.PanelID = "vimg"
+	panelTheme     dock.PanelID = "theme"
 )
 
 var (
-	allPanels   = []dock.PanelID{panelScene, panelViewport, panelInspector, panelConsole, panelProject, panelCode}
+	allPanels   = []dock.PanelID{panelScene, panelViewport, panelInspector, panelConsole, panelProject, panelCode, panelVimg, panelTheme}
 	panelTitles = map[dock.PanelID]string{
-		panelScene: "Object", panelViewport: "Viewport", panelInspector: "Inspector", panelConsole: "Console", panelProject: "Project", panelCode: "VCode",
+		panelScene: "Object", panelViewport: "Viewport", panelInspector: "Inspector", panelConsole: "Console", panelProject: "Project", panelCode: "VCode", panelVimg: "Vimg", panelTheme: "Theme",
 	}
 )
 
 func defaultLayout() *dock.Node {
 	return &dock.Node{Dir: dock.SplitV, Ratio: 0.66,
 		A: &dock.Node{Dir: dock.SplitH, Ratio: 0.19, A: dock.Leaf(panelScene),
-			B: &dock.Node{Dir: dock.SplitH, Ratio: 0.8, A: dock.Leaf(panelViewport, panelCode), B: dock.Leaf(panelInspector)}},
+			B: &dock.Node{Dir: dock.SplitH, Ratio: 0.8, A: dock.Leaf(panelViewport, panelTheme, panelCode, panelVimg), B: dock.Leaf(panelInspector)}},
 		B: &dock.Node{Dir: dock.SplitH, Ratio: 0.62, A: dock.Leaf(panelProject), B: dock.Leaf(panelConsole)}}
 }
 
@@ -998,11 +1122,21 @@ func layoutPath() string {
 	return filepath.Join(dir, "vide-studio", "layout.json")
 }
 
+// newPanels maps panels added after the first release to the panel they are
+// docked after when an older saved layout does not have them yet.
+var newPanels = map[dock.PanelID]dock.PanelID{panelVimg: panelCode, panelTheme: panelViewport}
+
+// parseLayout reads a saved layout. A layout saved before a panel existed
+// (see newPanels) still loads: the new panel is added next to its anchor.
+func parseLayout(data []byte) (*dock.Node, error) {
+	return dock.UnmarshalCompat(data, allPanels, newPanels)
+}
+
 // loadLayout returns the saved layout, or the default if it is missing or invalid.
 func loadLayout() *dock.Node {
 	if p := layoutPath(); p != "" {
 		if data, err := os.ReadFile(p); err == nil {
-			if n, err := dock.Unmarshal(data, allPanels); err == nil {
+			if n, err := parseLayout(data); err == nil {
 				return n
 			}
 		}
@@ -1067,6 +1201,7 @@ func (s *Studio) docSettings(n *scene.Node, line func() image.Rectangle) {
 	if s.scene.Map != "" && s.refScene(s.scene.Map) == nil {
 		u.Text(line(), "map file is missing or invalid", color.RGBA{0xff, 0x6b, 0x6b, 0xff})
 	}
+	s.sceneUISettings(line)
 	u.Text(line(), "Host: this scene is the server", u.Theme.TextDim)
 }
 

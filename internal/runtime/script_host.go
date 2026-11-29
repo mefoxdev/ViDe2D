@@ -5,6 +5,7 @@ import (
 	"math"
 
 	"github.com/vide2d/vide-studio/internal/tdsl/vm"
+	"github.com/vide2d/vide-studio/internal/uilayout"
 )
 
 // The world queries and actions of the script host (see vm.Host): collisions,
@@ -97,12 +98,78 @@ func (h *scriptHost) Overlapping(self vm.ObjID, t vm.Target, buf []vm.ObjID) ([]
 	if err != nil {
 		return buf, 0, err
 	}
-	ents, work := h.w.overlapping(e, t)
+	var ents []*Entity
+	var work int
+	if e.body != nil && e.body.def.Trigger && !t.HasObj && !e.pending {
+		// a trigger body reads the text of "when touch" as a collision rule and
+		// looks at the real shapes of the bodies (docs/physics.md)
+		r, err := h.w.parseHandlerRule(t.Tag, true)
+		if err != nil {
+			return buf, 0, err
+		}
+		ents = h.w.overlapsOf(e, r)
+	} else {
+		ents, work = h.w.overlapping(e, t)
+	}
 	work += h.w.takeWork()
 	for _, o := range ents {
 		buf = append(buf, vm.ObjID(o.ID))
 	}
 	return buf, work, nil
+}
+
+// Colliding lists the bodies in solid contact with self that the rule means.
+func (h *scriptHost) Colliding(self vm.ObjID, rule string, buf []vm.ObjID) ([]vm.ObjID, int, error) {
+	if h.w.life != nil {
+		return buf, 0, nil
+	}
+	e, err := h.ent(self)
+	if err != nil {
+		return buf, 0, err
+	}
+	r, err := h.w.parseHandlerRule(rule, false)
+	if err != nil {
+		return buf, 0, err
+	}
+	var ents []*Entity
+	if !e.pending {
+		ents = h.w.collidingWith(e, r)
+	}
+	for _, o := range ents {
+		buf = append(buf, vm.ObjID(o.ID))
+	}
+	return buf, h.w.takeWork(), nil
+}
+
+// MoveSlide is "move and slide by dx, dy": a move that solid bodies stop, with
+// on_floor, on_wall and on_ceiling recorded.
+func (h *scriptHost) MoveSlide(self vm.ObjID, dx, dy float64) (int, error) {
+	e, err := h.entW(self)
+	if err != nil {
+		return 0, err
+	}
+	if h.w.life == nil || e.pending {
+		switch {
+		case e.body == nil:
+			return 0, &vm.HostError{Code: "TD307", Message: "«move and slide» работает только у объекта типа Body.",
+				Hint: "Сделайте объект телом (узел Body) и повесьте скрипт на него."}
+		case !e.body.def.Script || !e.body.def.Solid():
+			return 0, &vm.HostError{Code: "TD307", Message: "У этого тела выключен режим «script» или оно не твёрдое: «move and slide» ему не подходит.",
+				Hint: "Включите флаг script у тела (пресеты Kinematic и Character) и оставьте его твёрдым (не trigger)."}
+		}
+	}
+	if !h.w.physicsMover(e) { // offline life tick, or spawned in this very step: a plain move
+		nx, ny := float64(e.X+dx), float64(e.Y+dy)
+		if err := checkCoord(nx, ny); err != nil {
+			return 0, err
+		}
+		h.w.Place(e, nx, ny, false)
+		return h.w.takeWork(), nil
+	}
+	if err := h.w.moveBody(e, dx, dy, true); err != nil {
+		return h.w.takeWork(), err
+	}
+	return h.w.takeWork(), nil
 }
 
 func (h *scriptHost) MoveAvoiding(self vm.ObjID, dx, dy float64, tag string) (int, error) {
@@ -125,6 +192,10 @@ func (h *scriptHost) MoveAvoiding(self vm.ObjID, dx, dy float64, tag string) (in
 	}
 	if dy != 0 && allowed < abs(dy) {
 		dy = copySign(allowed, dy)
+	}
+	if h.w.physicsMover(e) {
+		err := h.w.moveBody(e, dx, dy, false)
+		return work + h.w.takeWork(), err
 	}
 	nx, ny := float64(e.X+dx), float64(e.Y+dy)
 	if err := checkCoord(nx, ny); err != nil {
@@ -206,6 +277,9 @@ func (h *scriptHost) Mouse() (float64, float64, bool) {
 func (h *scriptHost) Clicked(self vm.ObjID) bool {
 	if h.w.life != nil {
 		return false
+	}
+	if e := h.w.byID[int(self)]; e != nil && e.ui != nil {
+		return h.w.ui != nil && h.w.ui.has(e.ui, uilayout.EvClick)
 	}
 	m, ok := h.w.Input.(MouseInput)
 	if !ok || !m.MousePressed() {

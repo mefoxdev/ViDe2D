@@ -12,16 +12,18 @@ import (
 	"os"
 	"time"
 
-	"github.com/vide2d/vide-studio/internal/projfs"
+	"github.com/mefoxdev/vide-formats/projfs"
 	"github.com/vide2d/vide-studio/internal/runtime"
 )
 
 func main() {
 	root := flag.String("root", "", "project root; must contain the scene file (default: the scene file's folder)")
 	seed := flag.Uint64("seed", 0, "random seed for scripts, 0 is a valid seed (default: taken from the clock and printed, so a game can be replayed)")
+	drive := flag.String("drive", "", "development tool: run the steps file (synthetic mouse and keyboard input, screenshots); see docs/ui.md")
+	shots := flag.String("shots", "", "with -drive: an existing directory for the screenshots of the game's own frame")
 	saves := flag.String("saves", "", "folder for the memory of games (remember/recall); default: <user config dir>/vide2d/saves")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: vide-run [-root dir] [-seed n] [-saves dir] <project.vide.json | scene file>")
+		fmt.Fprintln(os.Stderr, "usage: vide-run [-root dir] [-seed n] [-saves dir] [-drive steps.json -shots dir] <project.vide.json | scene file>")
 		flag.PrintDefaults()
 		fmt.Fprintln(os.Stderr, "quit: Ctrl+Q or close the window (Escape is passed to the scripts)")
 	}
@@ -61,7 +63,25 @@ func main() {
 		fmt.Fprintln(os.Stderr, "vide-run:", err)
 		os.Exit(1)
 	}
-	if err := runtime.NewGame(w, src).Run(); err != nil {
+	game := runtime.NewGame(w, src)
+	if *drive != "" {
+		// Development tool, explicit flag only: scripted input and screenshots.
+		data, err := runtime.ReadSteps(*drive)
+		if err == nil {
+			var steps []runtime.Step
+			if steps, err = runtime.ParseSteps(data); err == nil {
+				err = game.EnableDrive(steps, *shots)
+			}
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "vide-run:", err)
+			os.Exit(2)
+		}
+	} else if *shots != "" {
+		fmt.Fprintln(os.Stderr, "vide-run: -shots needs -drive")
+		os.Exit(2)
+	}
+	if err := game.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "vide-run:", err)
 		os.Exit(1)
 	}

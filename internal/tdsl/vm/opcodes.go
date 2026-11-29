@@ -90,8 +90,11 @@ const (
 	OpGoScene   // pop the scene name; switch to it at the end of the frame
 	OpRestart   // restart the scene at the end of the frame
 	OpRemember  // pop value, key; store it in the game's memory
+	OpMoveSlide // pop dy, dx; move self as a physics body, sliding along what blocks it
 
 	OpFail // stop with the failure Fails[A] (unsupported feature or a mistake found at compile time)
+
+	OpToast // pop the text; show it as a toast of the interface
 )
 
 var opNames = [...]string{
@@ -100,7 +103,7 @@ var opNames = [...]string{
 	"LE", "GE", "IN", "NOTIN", "JUMP", "JUMPIFFALSE", "ANDJUMP", "ORJUMP", "CHECKBOOL", "CHECKNUM", "CHECKLIST",
 	"LIST", "TEXT", "INDEX", "SETINDEX", "LISTLEN", "MEMBER", "SETMEMBER", "GETPROP", "SETPROP", "KEY", "CALL",
 	"RETURN", "BUILTIN", "MOVE", "MOVETO", "DESTROY", "PRINT", "LISTAPPEND", "LISTREMOVE", "LISTCLEAR",
-	"LISTSORT", "LISTSHUFFLE", "NAME", "SETNAME", "OTHER", "VALUE", "MOUSE", "MOVEAVOID", "SPAWN", "SEND", "WAIT", "SLIDE", "PLAY", "STOPMUSIC", "GOSCENE", "RESTART", "REMEMBER", "FAIL",
+	"LISTSORT", "LISTSHUFFLE", "NAME", "SETNAME", "OTHER", "VALUE", "MOUSE", "MOVEAVOID", "SPAWN", "SEND", "WAIT", "SLIDE", "PLAY", "STOPMUSIC", "GOSCENE", "RESTART", "REMEMBER", "MOVESLIDE", "FAIL", "TOAST",
 }
 
 func (o Op) String() string {

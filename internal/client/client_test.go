@@ -12,9 +12,9 @@ import (
 
 	"github.com/hajimehoshi/ebiten/v2"
 
-	"github.com/vide2d/vide-studio/internal/project"
-	"github.com/vide2d/vide-studio/internal/projfs"
-	"github.com/vide2d/vide-studio/internal/scene"
+	"github.com/mefoxdev/vide-formats/project"
+	"github.com/mefoxdev/vide-formats/projfs"
+	"github.com/mefoxdev/vide-formats/scene"
 )
 
 func writeScene(t *testing.T, path, name string) {

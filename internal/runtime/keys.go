@@ -36,25 +36,44 @@ func KnownKey(name string) bool {
 
 // pollKeys copies the state of the real keyboard into in. Called once per
 // display frame, before the simulation steps of that frame.
-func pollKeys(in *InputState) {
+//
+// masked holds the keys the UI used: they stay hidden from the game until
+// they are physically released (so a Tab or Enter that moved the UI focus is
+// not also a game key).
+func pollKeys(in *InputState, masked map[string]bool) {
 	for name, key := range keyTable {
 		if ebiten.IsKeyPressed(key) {
+			if masked[name] {
+				in.Release(name)
+				continue
+			}
 			in.Press(name)
 		} else {
+			delete(masked, name)
 			in.Release(name)
 		}
+	}
+}
+
+// releaseKeys lets go of every key: the keyboard belongs to a text field.
+func releaseKeys(in *InputState) {
+	for name := range keyTable {
+		in.Release(name)
 	}
 }
 
 // pollMouse copies the state of the real mouse (or the first finger on a touch
 // screen) into in. The cursor is given in window pixels; p says where the view
 // lies in the window, so the scripts see view coordinates.
-func pollMouse(in *InputState, p Placement) {
+func pollMouse(in *InputState, p Placement, uiOwns bool) {
 	x, y := ebiten.CursorPosition()
 	held := ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
 	if ids := ebiten.AppendTouchIDs(nil); len(ids) > 0 {
 		x, y = ebiten.TouchPosition(ids[0])
 		held = true
+	}
+	if uiOwns {
+		held = false // the press belongs to the UI
 	}
 	in.SetMouse(p.ToView(float64(x), float64(y)))
 	in.SetMouseHeld(held)

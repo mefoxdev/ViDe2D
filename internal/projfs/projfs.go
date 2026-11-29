@@ -20,11 +20,13 @@ const (
 	KindOther Kind = iota // a file the game cannot use
 	KindDir
 	KindCode   // TrueDSL script (.tdsl)
-	KindImage  // .png
+	KindImage  // .png, .vimg (Vimg document: layers and frames; a texture is its frame 0)
 	KindSound  // .wav .ogg .mp3
 	KindScene  // .vide.json (a scene: the finished product)
 	KindObject // .vide.json under game/objects/ (building block, importable)
 	KindMap    // .vide.json under game/maps/ (map made of chunks)
+	KindTheme  // .vide.json under game/themes/ (UI theme document, format v7)
+	KindFont   // .ttf .otf, or .pxfont.json (pixel font description): a font of the UI
 )
 
 // Standard folders inside a project for game documents.
@@ -32,11 +34,12 @@ const (
 	ObjectsDir = "game/objects"
 	ScenesDir  = "game/scenes"
 	MapsDir    = "game/maps"
+	ThemesDir  = "game/themes"
 	DocExt     = ".vide.json"
 )
 
 func (k Kind) String() string {
-	return [...]string{"file", "folder", "code", "image", "sound", "scene", "object", "map"}[k]
+	return [...]string{"file", "folder", "code", "image", "sound", "scene", "object", "map", "theme", "font"}[k]
 }
 
 // Usable reports whether the game can use files of this kind.
@@ -65,10 +68,15 @@ func Classify(name string) Kind {
 	if strings.HasSuffix(lower, DocExt) {
 		return KindScene
 	}
+	if strings.HasSuffix(lower, ".pxfont.json") {
+		return KindFont
+	}
 	switch path.Ext(lower) {
 	case ".tdsl":
 		return KindCode
-	case ".png":
+	case ".ttf", ".otf":
+		return KindFont
+	case ".png", ".vimg":
 		return KindImage
 	case ".wav", ".ogg", ".mp3":
 		return KindSound
@@ -87,6 +95,8 @@ func ClassifyPath(rel string) Kind {
 			return KindObject
 		case strings.HasPrefix(rel, MapsDir+"/"):
 			return KindMap
+		case strings.HasPrefix(rel, ThemesDir+"/"):
+			return KindTheme
 		}
 	}
 	return k

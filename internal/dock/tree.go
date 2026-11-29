@@ -239,6 +239,33 @@ func Marshal(root *Node) ([]byte, error) { return json.MarshalIndent(toJSON(root
 // Unmarshal parses a layout and checks that it contains exactly the required
 // panels, each once.
 func Unmarshal(data []byte, required []PanelID) (*Node, error) {
+	return UnmarshalCompat(data, required, nil)
+}
+
+// InsertAfter puts id into the tab group of ref, right after ref. It reports
+// false (and changes nothing) if ref is missing or id is already present.
+func (n *Node) InsertAfter(id, ref PanelID) bool {
+	leaf := n.FindLeaf(ref)
+	if leaf == nil || n.FindLeaf(id) != nil {
+		return false
+	}
+	for i, p := range leaf.Panels {
+		if p == ref {
+			leaf.Panels = append(leaf.Panels[:i+1], append([]PanelID{id}, leaf.Panels[i+1:]...)...)
+			if leaf.Active > i { // the active tab moved one place to the right
+				leaf.Active++
+			}
+			break
+		}
+	}
+	return true
+}
+
+// UnmarshalCompat is Unmarshal for layouts saved before some panels existed:
+// a panel that is a key of added may be missing from the data; it is then
+// docked into the tab group of the panel it maps to, right after it (or, if
+// that one is missing too, into the first tab group).
+func UnmarshalCompat(data []byte, required []PanelID, added map[PanelID]PanelID) (*Node, error) {
 	var j jsonNode
 	if err := json.Unmarshal(data, &j); err != nil {
 		return nil, fmt.Errorf("invalid layout: %w", err)
@@ -251,13 +278,28 @@ func Unmarshal(data []byte, required []PanelID) (*Node, error) {
 	for _, p := range n.AllPanels() {
 		seen[p]++
 	}
+	var missing []PanelID
 	for _, p := range required {
+		if _, ok := added[p]; ok && seen[p] == 0 {
+			missing = append(missing, p)
+			seen[p] = 1
+			continue
+		}
 		if seen[p] != 1 {
 			return nil, fmt.Errorf("invalid layout: panel %q appears %d times", p, seen[p])
 		}
 	}
 	if len(seen) != len(required) {
 		return nil, errors.New("invalid layout: unknown panels")
+	}
+	for _, p := range missing {
+		if !n.InsertAfter(p, added[p]) {
+			first := n
+			for !first.IsLeaf() {
+				first = first.A
+			}
+			first.Panels = append(first.Panels, p)
+		}
 	}
 	return n, nil
 }

@@ -3,8 +3,9 @@ package runtime
 import (
 	"image/color"
 
-	"github.com/vide2d/vide-studio/internal/scene"
+	"github.com/mefoxdev/vide-formats/scene"
 	"github.com/vide2d/vide-studio/internal/tdsl/vm"
+	"github.com/vide2d/vide-studio/internal/uilayout"
 )
 
 // Behavior is the hook for per-entity logic: the script VM implements it
@@ -74,6 +75,7 @@ type Entity struct {
 	Parent   *Entity
 	Children []*Entity // in scene-tree order
 	Behavior Behavior
+	ui       *uilayout.Node // the layout node of a UI entity (nil for other kinds)
 	// Dead is set when the entity was destroyed at the end of a step.
 	Dead bool
 
@@ -88,6 +90,8 @@ type Entity struct {
 	ord                int
 	qstamp             uint64
 	gIn, gDirty, gBig  bool
+	body               *bodyState // collision state of a Body entity (bodies.go)
+	bstamp             uint64
 	gx0, gy0, gx1, gy1 int
 	alive              bool         // from the map node: lives on while its chunk is unloaded
 	asleep             bool         // kept in memory by the offline simulation (chunk unloaded)

@@ -6,7 +6,10 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/vide2d/vide-studio/internal/vimg"
 )
 
 func writePNG(t *testing.T, p string, w, h int) {
@@ -27,8 +30,8 @@ func writePNG(t *testing.T, p string, w, h int) {
 }
 
 func TestValidPath(t *testing.T) {
-	good := []string{"a.png", "dir/a.png", "A.PNG"}
-	bad := []string{"", "../a.png", "/a.png", "a/../b.png", "a\\b.png", "a.txt", "./a.png", "a//b.png", "dir/", "a.png\x00"}
+	good := []string{"a.png", "dir/a.png", "A.PNG", "a.vimg", "dir/hero.vimg", "A.VIMG"}
+	bad := []string{"", "../a.png", "/a.png", "a/../b.png", "a\\b.png", "a.txt", "./a.png", "a//b.png", "dir/", "a.png\x00", "../a.vimg", "/a.vimg", "a/../b.vimg", "a\\b.vimg", "a.vimg\x00", "a.vimg/", "a.svg"}
 	for _, p := range good {
 		if !ValidPath(p) {
 			t.Errorf("%q should be valid", p)
@@ -86,6 +89,65 @@ func TestDecodeRefusesLinks(t *testing.T) {
 	for _, rel := range []string{"lnk/o.png", "b.png", "none.png"} {
 		if _, err := Decode(root, rel); err == nil {
 			t.Errorf("%s accepted", rel)
+		}
+	}
+}
+
+func writeVimg(t *testing.T, p string, w, h int) {
+	t.Helper()
+	d, err := vimg.New(w, h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := vimg.NewEditor(d)
+	e.AddFrame(1)
+	s, _ := e.BeginStroke(0, 0, nil)
+	s.Set(1, 1, 3) // red of the default palette
+	s.Commit()
+	s, _ = e.BeginStroke(1, 0, nil)
+	s.Set(0, 0, 2)
+	s.Commit()
+	data, err := vimg.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDecodeVimg(t *testing.T) {
+	root := t.TempDir()
+	writeVimg(t, filepath.Join(root, "a", "hero.vimg"), 4, 3)
+	img, err := Decode(root, "a/hero.vimg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := img.Bounds(); b.Dx() != 4 || b.Dy() != 3 {
+		t.Fatalf("size %v", b)
+	}
+	if r, g, b, a := img.At(1, 1).RGBA(); r != 0xffff || g>>8 != 0x40 || b>>8 != 0x40 || a != 0xffff {
+		t.Fatal("frame 0 pixel missing")
+	}
+	if _, _, _, a := img.At(0, 0).RGBA(); a != 0 {
+		t.Fatal("frame 1 leaked into the texture")
+	}
+	os.WriteFile(filepath.Join(root, "bad.vimg"), []byte("not json"), 0o644)
+	os.WriteFile(filepath.Join(root, "big.vimg"), []byte(strings.Repeat(" ", vimg.MaxFileBytes+1)), 0o644)
+	for _, bad := range []string{"bad.vimg", "big.vimg", "none.vimg", "../x.vimg", "a/hero.vimg/../../etc"} {
+		if _, err := Decode(root, bad); err == nil {
+			t.Errorf("Decode(%q) succeeded", bad)
+		}
+	}
+	// links are refused like for PNG
+	out := t.TempDir()
+	writeVimg(t, filepath.Join(out, "s.vimg"), 2, 2)
+	if os.Symlink(filepath.Join(out, "s.vimg"), filepath.Join(root, "link.vimg")) == nil {
+		if _, err := Decode(root, "link.vimg"); err == nil {
+			t.Fatal("followed a symlink")
 		}
 	}
 }

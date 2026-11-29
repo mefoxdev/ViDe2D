@@ -16,9 +16,9 @@ func FuzzParse(f *testing.F) {
 		}
 	}
 	for _, seed := range []string{
-		"", "\t", "when start\n\tprint 1", "when start\n   x = [1,\n", "print \"{\"{\"{",
-		"when start\n  print \"ab {x +} cd\"\n", "when key", "if", "\"", "(((((", "var a = [\n  1,\n",
-		"when start\r\n  slide to 1, 2 in 3 seconds\r\n", "to f(\n", "x = 1 < 2 < 3",
+		"", "\t", "when start\n\tprint 1", "when start\n\t x = [1,\n", "print \"{\"{\"{",
+		"when start\n\tprint \"ab {x +} cd\"\n", "when key", "if", "\"", "(((((", "var a = [\n\t1,\n",
+		"when start\r\n\tslide to 1, 2 in 3 seconds\r\n", "to f(\n", "x = 1 < 2 < 3",
 	} {
 		f.Add(seed)
 	}

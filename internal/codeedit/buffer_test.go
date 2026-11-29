@@ -77,7 +77,7 @@ func check(t testing.TB, b *Buffer) {
 			t.Fatalf("line %d too long", i)
 		}
 		for _, r := range l {
-			if r == '\n' || r == '\t' || r == '\r' {
+			if r == '\n' || r == '\r' {
 				t.Fatalf("bad rune %q in line %d", r, i)
 			}
 		}
@@ -125,7 +125,7 @@ func TestInsert(t *testing.T) {
 		{"multiline", "a|b", ins("1\n2\n3"), "a1\n2\n3|b"},
 		{"replace selection", "a«bcd|e", ins("X"), "aX|e"},
 		{"replace backwards sel", "a|bcd«e", ins("X"), "aX|e"},
-		{"tab", "|", ins("\tx"), "  x|"},
+		{"tab kept", "|", ins("\tx"), "\tx|"},
 		{"crlf", "|", ins("a\r\nb\rc"), "a\nb\nc|"},
 		{"russian", "при|вет", ins("ё"), "приё|вет"},
 		{"control dropped", "|", ins("a\x00\x07b"), "ab|"},
@@ -137,27 +137,31 @@ func TestInsert(t *testing.T) {
 func TestEnterAutoIndent(t *testing.T) {
 	enter := func(b *Buffer) { b.Enter() }
 	runOps(t, []opTest{
-		{"after when", "when start|", enter, "when start\n  |"},
-		{"after if", "if x|", enter, "if x\n  |"},
-		{"after else", "else|", enter, "else\n  |"},
-		{"after else if", "else if y|", enter, "else if y\n  |"},
-		{"after repeat", "repeat 3|", enter, "repeat 3\n  |"},
-		{"after while", "while a < 3|", enter, "while a < 3\n  |"},
-		{"after for", "for i in list|", enter, "for i in list\n  |"},
-		{"after to", "to jump|", enter, "to jump\n  |"},
-		{"nested", "  if x|", enter, "  if x\n    |"},
+		{"after when", "when start|", enter, "when start\n\t|"},
+		{"after if", "if x|", enter, "if x\n\t|"},
+		{"after else", "else|", enter, "else\n\t|"},
+		{"after else if", "else if y|", enter, "else if y\n\t|"},
+		{"after repeat", "repeat 3|", enter, "repeat 3\n\t|"},
+		{"after while", "while a < 3|", enter, "while a < 3\n\t|"},
+		{"after for", "for i in list|", enter, "for i in list\n\t|"},
+		{"after to", "to jump|", enter, "to jump\n\t|"},
+		{"tab nested", "\tif x|", enter, "\tif x\n\t\t|"},
+		{"tab inherits", "\t\tsay hi|", enter, "\t\tsay hi\n\t\t|"},
+		{"tab cursor in indent", "\t|foo", enter, "\n\t|foo"},
+		{"nested", "\tif x|", enter, "\tif x\n\t\t|"},
+		{"spaces copied then tab", "  if x|", enter, "  if x\n  \t|"},
 		{"inherits", "    say hi|", enter, "    say hi\n    |"},
 		{"empty line", "|", enter, "\n|"},
 		{"empty indented", "  |", enter, "\n  |"},
-		{"comment at end", "if x # note|", enter, "if x # note\n  |"},
+		{"comment at end", "if x # note|", enter, "if x # note\n\t|"},
 		{"comment with keyword", "# if x|", enter, "# if x\n|"},
 		{"hash in string", "say \"#\"|", enter, "say \"#\"\n|"},
 		{"not keyword prefix", "iffy|", enter, "iffy\n|"},
 		{"inside line", "  say |hi", enter, "  say \n  |hi"},
-		{"inside block header", "if |x", enter, "if \n  |x"},
+		{"inside block header", "if |x", enter, "if \n\t|x"},
 		{"before keyword", "|if x", enter, "\n|if x"},
 		{"cursor in indent", "    |foo", enter, "\n    |foo"},
-		{"replaces selection", "if x«abc|", enter, "if x\n  |"},
+		{"replaces selection", "if x«abc|", enter, "if x\n\t|"},
 		{"russian comment", "когда x # заметка|", enter, "когда x # заметка\n|"},
 	})
 }
@@ -169,8 +173,12 @@ func TestBackspaceDelete(t *testing.T) {
 		{"char", "ab|c", bs, "a|c"},
 		{"start of text", "|abc", bs, "|abc"},
 		{"join lines", "ab\n|cd", bs, "ab|cd"},
-		{"indent 2", "  |x", bs, "|x"},
-		{"indent 4", "    |x", bs, "  |x"},
+		{"tab removed whole", "\t|x", bs, "|x"},
+		{"two tabs remove one", "\t\t|x", bs, "\t|x"},
+		{"tab after text", "a\t|", bs, "a|"},
+		{"indent tab", "\t|x", bs, "|x"},
+		{"indent two tabs", "\t\t|x", bs, "\t|x"},
+		{"leading spaces one at a time", "    |x", bs, "   |x"},
 		{"indent 3", "   |x", bs, "  |x"},
 		{"indent 1", " |x", bs, "|x"},
 		{"spaces after text", "a   |", bs, "a  |"},
@@ -193,18 +201,22 @@ func TestTabs(t *testing.T) {
 	tab := func(b *Buffer) { b.Tab() }
 	stab := func(b *Buffer) { b.ShiftTab() }
 	runOps(t, []opTest{
-		{"tab at 0", "|a", tab, "  |a"},
-		{"tab at 1", "a|b", tab, "a |b"},
-		{"tab at 2", "ab|c", tab, "ab  |c"},
-		{"tab replaces single-line selection", "a«bc|d", tab, "a |d"},
-		{"tab multi", "«a\nb|", tab, "«  a\n  b|"},
-		{"tab multi skips empty", "«a\n\nb|", tab, "«  a\n\n  b|"},
-		{"tab multi end col0", "«a\nb\n|c", tab, "«  a\n  b\n|c"},
-		{"shift tab", "    a|", stab, "  a|"},
-		{"shift tab odd", " a|", stab, "a|"},
+		{"tab at 0", "|a", tab, "\t|a"},
+		{"tab at 1", "a|b", tab, "a\t|b"},
+		{"tab replaces single-line selection", "a«bc|d", tab, "a\t|d"},
+		{"tab multi", "«a\nb|", tab, "«\ta\n\tb|"},
+		{"tab multi skips empty", "«a\n\nb|", tab, "«\ta\n\n\tb|"},
+		{"tab multi end col0", "«a\nb\n|c", tab, "«\ta\n\tb\n|c"},
+		{"tab in space file still a tab", "  a\n|b", tab, "  a\n\t|b"},
+		{"tab after tab file", "\ta\n|b", tab, "\ta\n\t|b"},
+		{"shift tab tab", "\t\ta|", stab, "\ta|"},
+		{"shift tab tab cursor in indent", "\t|a", stab, "|a"},
+		{"shift tab mixed multi", "«\ta\n  b|", stab, "«a\n  b|"},
+		{"shift tab", "\t\ta|", stab, "\ta|"},
+		{"shift tab leaves spaces", "  a|", stab, "  a|"},
 		{"shift tab none", "a|", stab, "a|"},
-		{"shift tab cursor in indent", "  |a", stab, "|a"},
-		{"shift tab multi", "«  a\n    b|", stab, "«a\n  b|"},
+		{"shift tab cursor in indent", "\t|a", stab, "|a"},
+		{"shift tab multi", "«\ta\n\t\tb|", stab, "«a\n\tb|"},
 	})
 }
 
@@ -288,7 +300,7 @@ func TestClipboard(t *testing.T) {
 		t.Fatalf("cut %q %q", got, b.Text())
 	}
 	b.Paste("X\r\nY\t")
-	if b.Text() != "abX\nY  ef" {
+	if b.Text() != "abX\nY\tef" {
 		t.Fatalf("paste %q", b.Text())
 	}
 	if b.Cut() != "" {
@@ -376,7 +388,7 @@ func TestUndoRedo(t *testing.T) {
 	b.MoveLinesDown()
 	b.Undo()
 	b.Undo()
-	if show(b) != "«  a\n  b|\nc" {
+	if show(b) != "«\ta\n\tb|\nc" {
 		t.Fatalf("multi undo: %q", show(b))
 	}
 	b.Undo()
@@ -480,7 +492,7 @@ func TestLimits(t *testing.T) {
 
 func TestCRLFAndSetText(t *testing.T) {
 	b := New("a\r\nb\rc\n\td")
-	if b.Text() != "a\nb\nc\n  d" || b.Lines() != 4 {
+	if b.Text() != "a\nb\nc\n\td" || b.Lines() != 4 {
 		t.Fatalf("%q", b.Text())
 	}
 	v := b.Version()
@@ -596,4 +608,27 @@ func TestNoPanicOnBadInput(t *testing.T) {
 	b.Undo()
 	b.Redo()
 	check(t, b)
+}
+
+func TestVisualCol(t *testing.T) {
+	line := []rune("\t\tab\tc")
+	for _, c := range []struct{ col, want int }{{0, 0}, {1, 2}, {2, 4}, {3, 5}, {4, 6}, {5, 8}, {6, 9}, {8, 11}} {
+		if got := VisualCol(line, c.col); got != c.want {
+			t.Errorf("VisualCol(%d) = %d, want %d", c.col, got, c.want)
+		}
+	}
+	for _, c := range []struct {
+		v    float64
+		want int
+	}{{-3, 0}, {0, 0}, {0.9, 0}, {1.0, 1}, {1.9, 1}, {2.1, 1}, {3.1, 2}, {4.4, 2}, {5.4, 3}, {7.1, 5}, {8.7, 6}, {99, 6}} {
+		if got := ColAtVisual(line, c.v); got != c.want {
+			t.Errorf("ColAtVisual(%v) = %d, want %d", c.v, got, c.want)
+		}
+	}
+	// обратимость: колонка -> экран -> колонка
+	for col := 0; col <= len(line); col++ {
+		if got := ColAtVisual(line, float64(VisualCol(line, col))); got != col {
+			t.Errorf("roundtrip %d -> %d", col, got)
+		}
+	}
 }

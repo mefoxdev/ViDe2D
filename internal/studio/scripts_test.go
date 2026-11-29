@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vide2d/vide-studio/internal/scene"
+	"github.com/mefoxdev/vide-formats/scene"
 	"github.com/vide2d/vide-studio/internal/tdsl"
 )
 

@@ -80,7 +80,7 @@ func wavBytes(n int) []byte {
 
 func TestWaitInTheWorldIsTickBasedAtEveryRate(t *testing.T) {
 	for _, rate := range []int{60, 90, 120} {
-		w, _, sink := scriptWorld(t, rate, map[string]string{"a": "when start\n  wait 1 second\n  x += 10\n"}, []string{"a"})
+		w, _, sink := scriptWorld(t, rate, map[string]string{"a": "when start\n\twait 1 second\n\tx += 10\n"}, []string{"a"})
 		a := find(w, "a")
 		steps(t, w, rate) // started in step 1; goes on at step 1 + rate
 		if a.X != 0 {
@@ -95,7 +95,7 @@ func TestWaitInTheWorldIsTickBasedAtEveryRate(t *testing.T) {
 }
 
 func TestWaitDoesNotDependOnWallClock(t *testing.T) {
-	w, _, _ := scriptWorld(t, 60, map[string]string{"a": "when start\n  wait 2 seconds\n  x += 1\n"}, []string{"a"})
+	w, _, _ := scriptWorld(t, 60, map[string]string{"a": "when start\n\twait 2 seconds\n\tx += 1\n"}, []string{"a"})
 	sim := NewSim(w)
 	// a long stall is dropped by the clock: the game does not skip ahead in time
 	if n, _ := sim.Update(10 * time.Second); n != 15 {
@@ -107,7 +107,7 @@ func TestWaitDoesNotDependOnWallClock(t *testing.T) {
 }
 
 func TestSlideInTheWorldGlidesAndFinishes(t *testing.T) {
-	w, _, sink := scriptWorld(t, 90, map[string]string{"a": "when start\n  slide to 90, 45 in 1 second\n  show\n  tag = \"done\"\n"}, []string{"a"})
+	w, _, sink := scriptWorld(t, 90, map[string]string{"a": "when start\n\tslide to 90, 45 in 1 second\n\tshow\n\ttag = \"done\"\n"}, []string{"a"})
 	a := find(w, "a")
 	steps(t, w, 1+45)
 	if d := a.X - 45; d > 1e-9 || d < -1e-9 {
@@ -121,7 +121,7 @@ func TestSlideInTheWorldGlidesAndFinishes(t *testing.T) {
 }
 
 func TestDestroyedObjectCancelsItsWaitingTasks(t *testing.T) {
-	w, in, sink := scriptWorld(t, 60, map[string]string{"a": "when start\n  wait 1 second\n  print \"never\"\nwhen key space pressed\n  destroy\n"}, []string{"a"})
+	w, in, sink := scriptWorld(t, 60, map[string]string{"a": "when start\n\twait 1 second\n\tprint \"never\"\nwhen key space pressed\n\tdestroy\n"}, []string{"a"})
 	steps(t, w, 2)
 	if w.scripts.eng.Waiting() != 1 {
 		t.Fatalf("waiting %d", w.scripts.eng.Waiting())
@@ -141,7 +141,7 @@ func TestWaitingTaskSurvivesChunkUnloadAndReload(t *testing.T) {
 	w, _, sink, _ := chunkScripted(t, map[ChunkKey]string{
 		{0, 0}: sprite("g00", 0, 0, scr("c")),
 		{4, 0}: sprite("g40", 0, 0, ""),
-	}, map[string]string{"c": "var seen = 0\nwhen start\n  seen = 1\n  wait 1 second\n  seen = 2\n  print \"done {seen}\"\n"})
+	}, map[string]string{"c": "var seen = 0\nwhen start\n\tseen = 1\n\twait 1 second\n\tseen = 2\n\tprint \"done {seen}\"\n"})
 	steps(t, w, 3)
 	w.CamX = 5 * 1024
 	steps(t, w, 1)
@@ -191,7 +191,7 @@ func soundGame(t *testing.T, script string) (*gp, *Sim) {
 }
 
 func TestPlaySoundFindsFilesLikeImages(t *testing.T) {
-	g, sim := soundGame(t, "when start\n  play sound \"coin.wav\"\n  play sound \"coin\"\n  play sound \"assets/sub/boom.wav\"\n  play music \"theme\"\n  play music \"theme.wav\"\n")
+	g, sim := soundGame(t, "when start\n\tplay sound \"coin.wav\"\n\tplay sound \"coin\"\n\tplay sound \"assets/sub/boom.wav\"\n\tplay music \"theme\"\n\tplay music \"theme.wav\"\n")
 	simSteps(t, sim, 1)
 	if got := strings.Join(g.audio.Sounds, ","); got != "assets/coin.wav,assets/coin.wav,assets/sub/boom.wav" {
 		t.Fatalf("sounds %q", got)
@@ -203,7 +203,7 @@ func TestPlaySoundFindsFilesLikeImages(t *testing.T) {
 }
 
 func TestPlayMusicStopMusicAndOtherMusic(t *testing.T) {
-	g, sim := soundGame(t, "when key a pressed\n  play music \"theme\"\nwhen key b pressed\n  stop music\nwhen key c pressed\n  play music \"assets/sub/boom.wav\"\n")
+	g, sim := soundGame(t, "when key a pressed\n\tplay music \"theme\"\nwhen key b pressed\n\tstop music\nwhen key c pressed\n\tplay music \"assets/sub/boom.wav\"\n")
 	for _, k := range []string{"a", "a", "b", "a", "c"} {
 		g.in.Press(k)
 		simSteps(t, sim, 1)
@@ -221,7 +221,7 @@ func TestPlayMusicStopMusicAndOtherMusic(t *testing.T) {
 
 func TestPlaySoundErrorsAreTD304AndTheGameGoesOn(t *testing.T) {
 	g := newGP(t)
-	g.script("a", "when start\n  play sound \"missing.wav\"\nwhen start\n  play sound \"../secret.wav\"\nwhen start\n  play sound \"fake.wav\"\nwhen start\n  play sound \"big.ogg\"\nwhen start\n  play sound \"coin.wav\"\nwhen start\n  play sound \"\"\nwhen start\n  play sound \"pic.png\"\n")
+	g.script("a", "when start\n\tplay sound \"missing.wav\"\nwhen start\n\tplay sound \"../secret.wav\"\nwhen start\n\tplay sound \"fake.wav\"\nwhen start\n\tplay sound \"big.ogg\"\nwhen start\n\tplay sound \"coin.wav\"\nwhen start\n\tplay sound \"\"\nwhen start\n\tplay sound \"pic.png\"\n")
 	g.wav("assets/coin.wav", 100)
 	write(g.t, g.root, "assets/fake.wav", "this is not a wave file")
 	write(g.t, g.root, "assets/big.ogg", "OggS garbage")
@@ -240,7 +240,7 @@ func TestPlaySoundErrorsAreTD304AndTheGameGoesOn(t *testing.T) {
 
 func TestPlaySoundDoesNotFollowLinksOrLeaveTheProject(t *testing.T) {
 	g := newGP(t)
-	g.script("a", "when start\n  play sound \"link.wav\"\nwhen start\n  play sound \"/etc/passwd\"\nwhen start\n  play sound \"assets/dirlink/x.wav\"\n")
+	g.script("a", "when start\n\tplay sound \"link.wav\"\nwhen start\n\tplay sound \"/etc/passwd\"\nwhen start\n\tplay sound \"assets/dirlink/x.wav\"\n")
 	outside := t.TempDir()
 	if err := os.WriteFile(filepath.Join(outside, "o.wav"), wavBytes(100), 0o644); err != nil {
 		t.Fatal(err)
@@ -261,7 +261,7 @@ func TestPlaySoundDoesNotFollowLinksOrLeaveTheProject(t *testing.T) {
 
 func TestSoundFileSizeLimit(t *testing.T) {
 	g := newGP(t)
-	g.script("a", "when start\n  play sound \"big.wav\"\n")
+	g.script("a", "when start\n\tplay sound \"big.wav\"\n")
 	data := wavBytes(100)
 	big := make([]byte, MaxSoundBytes+1)
 	copy(big, data)
@@ -275,7 +275,7 @@ func TestSoundFileSizeLimit(t *testing.T) {
 }
 
 func TestSimultaneousSoundsAreLimitedTo32(t *testing.T) {
-	g, sim := soundGame(t, "when key a pressed\n  repeat 40 times\n    play sound \"coin.wav\"\n")
+	g, sim := soundGame(t, "when key a pressed\n\trepeat 40 times\n\t\tplay sound \"coin.wav\"\n")
 	g.in.Press("a")
 	simSteps(t, sim, 1)
 	g.in.Release("a")
@@ -376,8 +376,8 @@ func TestNoAudioDeviceDegradesToASingleLine(t *testing.T) {
 
 func sceneGame(t *testing.T) *gp {
 	g := newGP(t)
-	g.script("main", "shared coins = 0\nshared who = nothing\nvar here = 1\nwhen key a pressed\n  coins += 5\n  who = self\n  go to scene \"level2\"\n  print \"after go\"\nwhen key r pressed\n  coins += 1\n  restart scene\nwhen key u pressed\n  go to scene \"nowhere\"\nwhen key m pressed\n  remember \"k\" as coins\n")
-	g.script("l2", "when start\n  print \"l2 coins {coins} who {who}\"\nwhen key b pressed\n  go to scene \"main\"\nwhen key r pressed\n  coins += 100\n  restart scene\nwhen key x pressed\n  go to scene \"bad\"\n")
+	g.script("main", "shared coins = 0\nshared who = nothing\nvar here = 1\nwhen key a pressed\n\tcoins += 5\n\twho = self\n\tgo to scene \"level2\"\n\tprint \"after go\"\nwhen key r pressed\n\tcoins += 1\n\trestart scene\nwhen key u pressed\n\tgo to scene \"nowhere\"\nwhen key m pressed\n\tremember \"k\" as coins\n")
+	g.script("l2", "when start\n\tprint \"l2 coins {coins} who {who}\"\nwhen key b pressed\n\tgo to scene \"main\"\nwhen key r pressed\n\tcoins += 100\n\trestart scene\nwhen key x pressed\n\tgo to scene \"bad\"\n")
 	g.scene("", 60, 320, 180, sprite("hero", 0, 0, scr("main")))
 	g.scene("game/scenes/level2.vide.json", 120, 200, 100, sprite("l2", 0, 0, scr("l2")), sprite("extra", 40, 0, ""))
 	return g
@@ -451,7 +451,7 @@ func TestRestartSceneResetsSharedAndKeepsMemory(t *testing.T) {
 
 func TestFirstSceneRequestInAFrameWins(t *testing.T) {
 	g := newGP(t)
-	g.script("a", "when start\n  go to scene \"two\"\n  go to scene \"three\"\n  restart scene\n")
+	g.script("a", "when start\n\tgo to scene \"two\"\n\tgo to scene \"three\"\n\trestart scene\n")
 	g.scene("", 60, 320, 180, sprite("a", 0, 0, scr("a")))
 	g.scene("game/scenes/two.vide.json", 60, 320, 180)
 	g.scene("game/scenes/three.vide.json", 60, 320, 180)
@@ -466,7 +466,7 @@ func TestUnknownSceneIsTD305(t *testing.T) {
 	g := sceneGame(t)
 	write(t, g.root, "game/objects/o.vide.json", doc("object", "", sprite("s", 0, 0, "")))
 	write(t, g.root, "game/scenes/bad.vide.json", "{ not json")
-	g.script("main", "when key u pressed\n  go to scene \"nowhere\"\nwhen key i pressed\n  go to scene \"../project\"\nwhen key o pressed\n  go to scene \"bad\"\n")
+	g.script("main", "when key u pressed\n\tgo to scene \"nowhere\"\nwhen key i pressed\n\tgo to scene \"../project\"\nwhen key o pressed\n\tgo to scene \"bad\"\n")
 	sim := g.sim()
 	for _, k := range []string{"u", "i", "o"} {
 		g.in.Press(k)
@@ -509,8 +509,8 @@ func asHostError(err error, out **vm.HostError) bool {
 
 func TestSceneChangeDropsWaitingRunsAndMessages(t *testing.T) {
 	g := newGP(t)
-	g.script("a", "when start\n  wait 1 second\n  print \"old wait ended\"\nwhen key a pressed\n  send \"hello\"\n  go to scene \"two\"\n")
-	g.script("b", "when message \"hello\"\n  print \"got hello\"\n")
+	g.script("a", "when start\n\twait 1 second\n\tprint \"old wait ended\"\nwhen key a pressed\n\tsend \"hello\"\n\tgo to scene \"two\"\n")
+	g.script("b", "when message \"hello\"\n\tprint \"got hello\"\n")
 	g.scene("", 60, 320, 180, sprite("a", 0, 0, scr("a")))
 	g.scene("game/scenes/two.vide.json", 60, 320, 180, sprite("b", 0, 0, scr("b")))
 	sim := g.sim()
@@ -529,7 +529,7 @@ func TestSceneChangeDropsWaitingRunsAndMessages(t *testing.T) {
 
 func TestBrokenTargetSceneKeepsTheOldWorld(t *testing.T) {
 	g := newGP(t)
-	g.script("a", "when start\n  go to scene \"two\"\n")
+	g.script("a", "when start\n\tgo to scene \"two\"\n")
 	g.scene("", 60, 320, 180, sprite("a", 0, 0, scr("a")))
 	// a valid document whose map is missing: it resolves, but cannot be built
 	write(t, g.root, "game/scenes/two.vide.json", doc("scene", `"map":"game/maps/none.vide.json","view":{"w":320,"h":180},`, ""))
@@ -544,7 +544,7 @@ func TestBrokenTargetSceneKeepsTheOldWorld(t *testing.T) {
 func TestSceneSwapIsDeterministic(t *testing.T) {
 	run := func() string {
 		g := sceneGame(t)
-		g.script("l2", "when start\n  print \"n {random(1, 1000)} {coins}\"\n")
+		g.script("l2", "when start\n\tprint \"n {random(1, 1000)} {coins}\"\n")
 		sim := g.sim()
 		simSteps(t, sim, 1)
 		g.in.Press("a")
@@ -560,7 +560,7 @@ func TestSceneSwapIsDeterministic(t *testing.T) {
 
 func TestMusicGoesOnAcrossGoToSceneAndStopsOnRestart(t *testing.T) {
 	g := newGP(t)
-	g.script("a", "when key a pressed\n  play music \"theme\"\nwhen key b pressed\n  go to scene \"two\"\nwhen key c pressed\n  restart scene\n")
+	g.script("a", "when key a pressed\n\tplay music \"theme\"\nwhen key b pressed\n\tgo to scene \"two\"\nwhen key c pressed\n\trestart scene\n")
 	g.wav("assets/theme.wav", 100)
 	g.scene("", 60, 320, 180, sprite("a", 0, 0, scr("a")))
 	g.scene("game/scenes/two.vide.json", 60, 320, 180, sprite("a", 0, 0, scr("a")))

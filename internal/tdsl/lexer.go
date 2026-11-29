@@ -200,39 +200,38 @@ func (l *lexer) run() {
 }
 
 // indent разбирает отступ строки и выдаёт INDENT/DEDENT. Возвращает новый уровень.
+//
+// Правило: отступ — только Tab, один Tab на уровень. Пробелы в начале строки
+// (одни или вместе с табами) — ошибка TD002, одна на строку, на самих пробелах.
+// Для восстановления без лавины ошибок 2 пробела считаются одним уровнем.
 func (l *lexer) indent(line []rune, ln, j, cur int) int {
-	n, tabAt := 0, -1
+	tabs, spaces, firstSp, lastSp := 0, 0, -1, -1
 	for k := 0; k < j; k++ {
 		switch line[k] {
 		case '\t':
-			if tabAt < 0 {
-				tabAt = k
-			}
-			n += 2
+			tabs++
 		case ' ':
-			n++
+			spaces++
+			if firstSp < 0 {
+				firstSp = k
+			}
+			lastSp = k
 		}
 	}
-	reported := false
-	if tabAt >= 0 {
-		l.errAt(CodeTab, ln, tabAt+1, tabAt+2, "В отступе табуляция: используйте пробелы.",
-			"Замените Tab на 2 пробела на каждый уровень.")
-		reported = true
-	}
-	level := n / 2
-	if n%2 != 0 {
-		if l.opensBlock {
-			level++
+	level := tabs
+	if spaces > 0 {
+		l.errAt(CodeTab, ln, firstSp+1, lastSp+2, "Пробелы в отступе.",
+			"Отступ делается табуляцией (Tab), не пробелами")
+		level += (spaces + 1) / 2
+		if level > cur && !l.opensBlock {
+			level = cur
 		}
-		l.errAt(CodeIndent, ln, 1, j+1, "Неверный отступ: нужно 2 пробела на уровень.",
-			"Сейчас пробелов: "+strconv.Itoa(n)+".")
-		reported = true
-	}
-	if level > cur+1 {
-		if !reported {
-			l.errAt(CodeIndent, ln, 1, j+1, "Неверный отступ: нужно 2 пробела на уровень.",
-				"Здесь можно сдвинуться только на 2 пробела относительно предыдущей строки.")
+		if level > cur+1 {
+			level = cur + 1
 		}
+	} else if level > cur+1 {
+		l.errAt(CodeIndent, ln, 1, j+1, "Неверный отступ: лишний Tab.",
+			"Здесь можно сдвинуться только на один Tab относительно предыдущей строки.")
 		level = cur + 1
 	}
 	for ; cur < level; cur++ {

@@ -55,7 +55,7 @@ func frames(e *Engine, in *Instance, n int) (errs []*Error) {
 func TestWaitResumesAtTheRightStepAtEveryRate(t *testing.T) {
 	for _, rate := range []int{60, 90, 120} {
 		h := newHost(rate)
-		e, in := setup(t, "when start\n  print \"a\"\n  wait 2 seconds\n  print \"b\"\n", h)
+		e, in := setup(t, "when start\n\tprint \"a\"\n\twait 2 seconds\n\tprint \"b\"\n", h)
 		// the start handler runs in step 1; it goes on 2 seconds (2*rate steps) later
 		if errs := frames(e, in, 2*rate); len(errs) != 0 || strings.Join(h.logs, ",") != "a" {
 			t.Fatalf("%d Hz: before: %v %v", rate, h.logs, errs)
@@ -72,7 +72,7 @@ func TestWaitResumesAtTheRightStepAtEveryRate(t *testing.T) {
 
 func TestWaitZeroMeansNextStepAndLoopsDoNotHangTheFrame(t *testing.T) {
 	h := newHost(60)
-	e, in := setup(t, "var n = 0\nwhen start\n  repeat forever\n    n += 1\n    wait 0 seconds\n", h)
+	e, in := setup(t, "var n = 0\nwhen start\n\trepeat forever\n\t\tn += 1\n\t\twait 0 seconds\n", h)
 	if errs := frames(e, in, 10); len(errs) != 0 {
 		t.Fatal(errs[0].Format())
 	}
@@ -83,7 +83,7 @@ func TestWaitZeroMeansNextStepAndLoopsDoNotHangTheFrame(t *testing.T) {
 
 func TestStepLimitCountsBetweenWaits(t *testing.T) {
 	h := newHost(60)
-	e, in := setup(t, "var n = 0\nwhen start\n  repeat forever\n    n += 1\n    wait 1 second\n", h)
+	e, in := setup(t, "var n = 0\nwhen start\n\trepeat forever\n\t\tn += 1\n\t\twait 1 second\n", h)
 	e.Limits.HandlerSteps = 50
 	if errs := frames(e, in, 60*40); len(errs) != 0 {
 		t.Fatal(errs[0].Format())
@@ -93,7 +93,7 @@ func TestStepLimitCountsBetweenWaits(t *testing.T) {
 	}
 	// but a single stretch between waits is still limited
 	h2 := newHost(60)
-	e2, in2 := setup(t, "when start\n  wait 1 second\n  while yes\n    x += 1\n", h2)
+	e2, in2 := setup(t, "when start\n\twait 1 second\n\twhile yes\n\t\tx += 1\n", h2)
 	e2.Limits.HandlerSteps = 50
 	errs := frames(e2, in2, 70)
 	if len(errs) != 1 || errs[0].Code != CodeSteps {
@@ -106,7 +106,7 @@ func TestStepLimitCountsBetweenWaits(t *testing.T) {
 
 func TestHandlerNeverRunsInsideItselfWhileWaiting(t *testing.T) {
 	h := newHost(60)
-	e, in := setup(t, "var n = 0\nwhen key space pressed\n  n += 1\n  wait 1 second\n  n += 100\n", h)
+	e, in := setup(t, "var n = 0\nwhen key space pressed\n\tn += 1\n\twait 1 second\n\tn += 100\n", h)
 	h.pressed["space"] = true
 	frames(e, in, 30) // pressed every step; only the first one starts a run
 	if v, _ := in.Global("n"); v.N != 1 {
@@ -120,7 +120,7 @@ func TestHandlerNeverRunsInsideItselfWhileWaiting(t *testing.T) {
 
 func TestHandlersWakeInFileOrderAndTimeOrder(t *testing.T) {
 	h := newHost(60)
-	src := "when start\n  wait 2 seconds\n  print \"A\"\nwhen start\n  wait 1 second\n  print \"B\"\nwhen start\n  wait 2 seconds\n  print \"C\"\n"
+	src := "when start\n\twait 2 seconds\n\tprint \"A\"\nwhen start\n\twait 1 second\n\tprint \"B\"\nwhen start\n\twait 2 seconds\n\tprint \"C\"\n"
 	e, in := setup(t, src, h)
 	frames(e, in, 125)
 	if got := strings.Join(h.logs, ""); got != "BAC" {
@@ -130,7 +130,7 @@ func TestHandlersWakeInFileOrderAndTimeOrder(t *testing.T) {
 
 func TestWaitInsideActionAndExpression(t *testing.T) {
 	h := newHost(60)
-	src := "to slow(n)\n  wait 1 second\n  return n * 2\nwhen start\n  var a = [1, slow(4) + 1, 3]\n  print a\n"
+	src := "to slow(n)\n\twait 1 second\n\treturn n * 2\nwhen start\n\tvar a = [1, slow(4) + 1, 3]\n\tprint a\n"
 	e, in := setup(t, src, h)
 	frames(e, in, 60)
 	if len(h.logs) != 0 {
@@ -143,14 +143,14 @@ func TestWaitInsideActionAndExpression(t *testing.T) {
 
 func TestWaitWhereItCannotSuspendIsAnError(t *testing.T) {
 	h := newHost(60)
-	e, in := setup(t, "to f()\n  wait 1 second\n", h)
+	e, in := setup(t, "to f()\n\twait 1 second\n", h)
 	_, err := in.Call("f")
 	if err == nil || err.Code != CodeWaitFrame {
 		t.Fatalf("%v", err)
 	}
 	// a variable initializer cannot wait either
 	h2 := newHost(60)
-	e2, in2 := setup(t, "to f()\n  wait 1 second\n  return 1\nvar a = f()\n", h2)
+	e2, in2 := setup(t, "to f()\n\twait 1 second\n\treturn 1\nvar a = f()\n", h2)
 	errs := step(e2, in2)
 	if len(errs) != 1 || errs[0].Code != CodeWaitFrame {
 		t.Fatalf("%v", errs)
@@ -174,7 +174,7 @@ func TestSlideMovesStepByStepAndEndsExactly(t *testing.T) {
 	for _, rate := range []int{60, 90, 120} {
 		h := newHost(rate)
 		h.props[PropX], h.props[PropY] = Num(10), Num(20)
-		e, in := setup(t, "when start\n  slide to 110, 70 in 1 second\n  print \"done\"\n", h)
+		e, in := setup(t, "when start\n\tslide to 110, 70 in 1 second\n\tprint \"done\"\n", h)
 		for k := 1; k <= rate; k++ {
 			if errs := step(e, in); len(errs) != 0 {
 				t.Fatal(errs[0].Format())
@@ -205,7 +205,7 @@ func TestSlideMovesStepByStepAndEndsExactly(t *testing.T) {
 func TestSlideDeterministicBits(t *testing.T) {
 	run := func() []uint64 {
 		h := newHost(90)
-		e, in := setup(t, "when start\n  slide to 333.3, -17.7 in 1.7 seconds\n", h)
+		e, in := setup(t, "when start\n\tslide to 333.3, -17.7 in 1.7 seconds\n", h)
 		var out []uint64
 		for i := 0; i < 200; i++ {
 			step(e, in)
@@ -223,7 +223,7 @@ func TestSlideDeterministicBits(t *testing.T) {
 
 func TestSlideCatchesUpAfterAStarvedFrame(t *testing.T) {
 	h := newHost(60)
-	e, in := setup(t, "when start\n  slide to 60, 0 in 1 second\n", h)
+	e, in := setup(t, "when start\n\tslide to 60, 0 in 1 second\n", h)
 	frames(e, in, 11) // 10 steps after the start
 	// a frame whose budget is empty: the slide does not move
 	e.BeginFrame()
@@ -241,7 +241,7 @@ func TestSlideCatchesUpAfterAStarvedFrame(t *testing.T) {
 
 func TestDestroyedObjectCancelsItsTasks(t *testing.T) {
 	h := newHost(60)
-	e, in := setup(t, "when start\n  wait 1 second\n  print \"never\"\nwhen click\n  slide to 5, 5 in 1 second\n", h)
+	e, in := setup(t, "when start\n\twait 1 second\n\tprint \"never\"\nwhen click\n\tslide to 5, 5 in 1 second\n", h)
 	frames(e, in, 3)
 	if e.Waiting() != 1 {
 		t.Fatal(e.Waiting())
@@ -264,7 +264,7 @@ func TestSlideStopsWhenTheObjectDisappears(t *testing.T) {
 	h := newHost(60)
 	g := goneMover{h}
 	e := NewEngine(g)
-	in := e.NewInstance(compile(t, "when start\n  slide to 5, 5 in 1 second\n  print \"x\"\n"), 1)
+	in := e.NewInstance(compile(t, "when start\n\tslide to 5, 5 in 1 second\n\tprint \"x\"\n"), 1)
 	errs := frames(e, in, 5)
 	if len(errs) != 0 || e.Waiting() != 0 || len(h.logs) != 0 {
 		t.Fatalf("%v %d %v", errs, e.Waiting(), h.logs)
@@ -273,7 +273,7 @@ func TestSlideStopsWhenTheObjectDisappears(t *testing.T) {
 
 func TestWaitingLimits(t *testing.T) {
 	h := newHost(60)
-	src := "when start\n  wait 5 seconds\nwhen start\n  wait 5 seconds\nwhen start\n  wait 5 seconds\n"
+	src := "when start\n\twait 5 seconds\nwhen start\n\twait 5 seconds\nwhen start\n\twait 5 seconds\n"
 	e, in := setup(t, src, h)
 	e.Limits.WaitingPerObj = 2
 	errs := frames(e, in, 3)
@@ -287,7 +287,7 @@ func TestWaitingLimits(t *testing.T) {
 	h2 := newHost(60)
 	e2 := NewEngine(h2)
 	e2.Limits.Waiting = 3
-	p := compile(t, "when start\n  wait 5 seconds\n")
+	p := compile(t, "when start\n\twait 5 seconds\n")
 	var bad int
 	for id := 1; id <= 5; id++ {
 		in := e2.NewInstance(p, ObjID(id))
@@ -306,7 +306,7 @@ func TestWaitingLimits(t *testing.T) {
 }
 
 func TestSuspendedTaskSurvivesSnapshotAndRestore(t *testing.T) {
-	src := "var items = [1, 2]\nwhen start\n  var mine = items\n  add 3 to mine\n  wait 1 second\n  add 4 to mine\n  print items\n  print mine is items\n"
+	src := "var items = [1, 2]\nwhen start\n\tvar mine = items\n\tadd 3 to mine\n\twait 1 second\n\tadd 4 to mine\n\tprint items\n\tprint mine is items\n"
 	h := newHost(60)
 	e, in := setup(t, src, h)
 	frames(e, in, 21) // 20 steps after the start
@@ -343,7 +343,7 @@ func TestSuspendedTaskSurvivesSnapshotAndRestore(t *testing.T) {
 
 func TestSnapshotOfSlideKeepsProgress(t *testing.T) {
 	h := newHost(60)
-	e, in := setup(t, "when start\n  slide to 60, 0 in 1 second\n", h)
+	e, in := setup(t, "when start\n\tslide to 60, 0 in 1 second\n", h)
 	frames(e, in, 21)
 	st := in.Snapshot()
 	e.Detach(1)
@@ -358,7 +358,7 @@ func TestSnapshotOfSlideKeepsProgress(t *testing.T) {
 
 func TestRestoreRespectsTheLimits(t *testing.T) {
 	h := newHost(60)
-	e, in := setup(t, "when start\n  wait 5 seconds\n", h)
+	e, in := setup(t, "when start\n\twait 5 seconds\n", h)
 	frames(e, in, 2)
 	st := in.Snapshot()
 	e.Detach(1)
@@ -372,15 +372,15 @@ func TestRestoreRespectsTheLimits(t *testing.T) {
 
 func TestSoundsScenesAndMemoryReachTheHost(t *testing.T) {
 	src := `when start
-  play sound "a.wav"
-  play music "theme"
-  stop music
-  remember "best" as [1, "two", yes]
-  var b = recall("best", 0)
-  print b
-  print recall("none", 7)
-  go to scene "level2"
-  restart scene
+	play sound "a.wav"
+	play music "theme"
+	stop music
+	remember "best" as [1, "two", yes]
+	var b = recall("best", 0)
+	print b
+	print recall("none", 7)
+	go to scene "level2"
+	restart scene
 `
 	h := newHost(60)
 	e, in := setup(t, src, h)
@@ -408,7 +408,7 @@ func TestServiceErrors(t *testing.T) {
 		`remember "a" as left`:                                               CodeWrongType,
 		`remember "a" as hero`:                                               CodeWrongType,
 		`remember "a" as [1, [2, left]]`:                                     CodeWrongType,
-		"var b = 1000000\nrepeat 60 times\n  b = b * b\nremember \"a\" as b": CodeWrongType,
+		"var b = 1000000\nrepeat 60 times\n\tb = b * b\nremember \"a\" as b": CodeWrongType,
 		"var q = recall(\"z\", 5)\nprint recall(q, 1)":                       CodeWrongType,
 		"var q = recall(\"z\", \"a\")\nprint sin(q)":                         CodeWrongType,
 	} {
@@ -435,7 +435,7 @@ func TestSinCosInScripts(t *testing.T) {
 	if len(errs) != 0 || strings.Join(logs, ",") != "1,-1,0.5,1,-1,707" {
 		t.Fatalf("%v %v", logs, errs)
 	}
-	_, errs = runStart(t, "var b = 1000000\nrepeat 60 times\n  b = b * b\nprint sin(b)")
+	_, errs = runStart(t, "var b = 1000000\nrepeat 60 times\n\tb = b * b\nprint sin(b)")
 	if len(errs) != 1 {
 		t.Fatalf("%v", errs)
 	}
@@ -443,7 +443,7 @@ func TestSinCosInScripts(t *testing.T) {
 
 func TestSharedExportImportAndObjects(t *testing.T) {
 	h := newHost(60)
-	e, in := setup(t, "shared score = 5\nshared items = [1, [2]]\nshared who = nothing\nwhen start\n  who = self\n  score += 1\n", h)
+	e, in := setup(t, "shared score = 5\nshared items = [1, [2]]\nshared who = nothing\nwhen start\n\twho = self\n\tscore += 1\n", h)
 	e.RegisterProgram(in.Program())
 	step(e, in)
 	out := e.ExportShared()

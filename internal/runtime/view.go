@@ -3,7 +3,7 @@ package runtime
 import (
 	"math"
 
-	"github.com/vide2d/vide-studio/internal/scene"
+	"github.com/mefoxdev/vide-formats/scene"
 )
 
 // Placement says where the view image lands in the window.

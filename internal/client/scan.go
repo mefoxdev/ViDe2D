@@ -8,8 +8,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/vide2d/vide-studio/internal/project"
-	"github.com/vide2d/vide-studio/internal/projfs"
+	"github.com/mefoxdev/vide-formats/project"
+	"github.com/mefoxdev/vide-formats/projfs"
 )
 
 // ProjectFile is the main scene file of a project.

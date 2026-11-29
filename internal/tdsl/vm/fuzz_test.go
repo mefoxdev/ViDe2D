@@ -12,19 +12,19 @@ import (
 // nothing may panic or hang.
 func FuzzRun(f *testing.F) {
 	for _, s := range []string{
-		"when start\n  print 1 + 2\n",
-		"var a = [1, 2, 3]\nwhen update\n  for each i in a\n    x += i\n",
-		"to f(n)\n  return f(n + 1)\nwhen start\n  print f(0)\n",
-		"when start\n  var s = \"a\"\n  repeat 40 times\n    s = s + s\n",
-		"when start\n  var l = []\n  while yes\n    add l to l\n",
-		"when every 0.1 seconds\n  x += 1\nwhen key space pressed\n  destroy\n",
-		"when start\n  print [1, 2][3] / 0\n",
-		"when start\n  for each i in 1 to 1e9\n    next round\n",
-		"shared n = 0\nwhen message \"a\"\n  n += 1\n  send \"a\" with [n]\nwhen start\n  send \"a\"\n",
-		"when start\n  slide to 5, 5 in 0.5 seconds\n  wait 1 second\n  play sound \"a.wav\"\n  remember \"k\" as [sin(1), cos(2)]\n  go to scene \"x\"\n",
-		"to f()\n  wait 1 second\nwhen click\n  f()\nwhen message \"a\"\n  repeat forever\n    wait 0 seconds\n    send \"a\"\n",
-		"when touch \"t\"\n  print other\nwhen stop touching \"t\"\n  print other.x\nwhen click\n  print mouse.x\n",
-		"when update\n  move left by 3 avoiding \"w\"\n  var o = spawn \"S\" at 1, 2\n  print find(\"z\")\n  print all(\"a\")\n",
+		"when start\n\tprint 1 + 2\n",
+		"var a = [1, 2, 3]\nwhen update\n\tfor each i in a\n\t\tx += i\n",
+		"to f(n)\n\treturn f(n + 1)\nwhen start\n\tprint f(0)\n",
+		"when start\n\tvar s = \"a\"\n\trepeat 40 times\n\t\ts = s + s\n",
+		"when start\n\tvar l = []\n\twhile yes\n\t\tadd l to l\n",
+		"when every 0.1 seconds\n\tx += 1\nwhen key space pressed\n\tdestroy\n",
+		"when start\n\tprint [1, 2][3] / 0\n",
+		"when start\n\tfor each i in 1 to 1e9\n\t\tnext round\n",
+		"shared n = 0\nwhen message \"a\"\n\tn += 1\n\tsend \"a\" with [n]\nwhen start\n\tsend \"a\"\n",
+		"when start\n\tslide to 5, 5 in 0.5 seconds\n\twait 1 second\n\tplay sound \"a.wav\"\n\tremember \"k\" as [sin(1), cos(2)]\n\tgo to scene \"x\"\n",
+		"to f()\n\twait 1 second\nwhen click\n\tf()\nwhen message \"a\"\n\trepeat forever\n\t\twait 0 seconds\n\t\tsend \"a\"\n",
+		"when touch \"t\"\n\tprint other\nwhen stop touching \"t\"\n\tprint other.x\nwhen click\n\tprint mouse.x\n",
+		"when update\n\tmove left by 3 avoiding \"w\"\n\tvar o = spawn \"S\" at 1, 2\n\tprint find(\"z\")\n\tprint all(\"a\")\n",
 	} {
 		f.Add(s)
 	}
@@ -61,7 +61,7 @@ func BenchmarkLoop(b *testing.B) {
 	e := NewEngine(h)
 	e.Limits.HandlerSteps = 1 << 30
 	e.Limits.FrameSteps = 1 << 30
-	in := e.NewInstance(compile(b, "var n = 0\nwhen update\n  var i = 0\n  while i < 1000\n    i += 1\n    n += i % 3\n"), 1)
+	in := e.NewInstance(compile(b, "var n = 0\nwhen update\n\tvar i = 0\n\twhile i < 1000\n\t\ti += 1\n\t\tn += i % 3\n"), 1)
 	step(e, in)
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {

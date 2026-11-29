@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vide2d/vide-studio/internal/scene"
+	"github.com/mefoxdev/vide-formats/scene"
 )
 
 func sample() *scene.Scene {
@@ -88,6 +88,8 @@ func TestBadFiles(t *testing.T) {
 		"image mode":    `{"version":1,"image_mode":"blurry","scene":{"name":"M","kind":"Node"}}`,
 		"tex abs":       `{"version":1,"scene":{"name":"M","kind":"Node","children":[{"name":"X","kind":"Sprite","w":4,"h":4,"texture":"/etc/passwd"}]}}`,
 		"tex up":        `{"version":1,"scene":{"name":"M","kind":"Node","children":[{"name":"X","kind":"Sprite","w":4,"h":4,"texture":"../secret.png"}]}}`,
+		"tex vimg up":   `{"version":1,"scene":{"name":"M","kind":"Node","children":[{"name":"X","kind":"Sprite","w":4,"h":4,"texture":"../secret.vimg"}]}}`,
+		"tex svg":       `{"version":1,"scene":{"name":"M","kind":"Node","children":[{"name":"X","kind":"Sprite","w":4,"h":4,"texture":"a.svg"}]}}`,
 		"tex backslash": `{"version":1,"scene":{"name":"M","kind":"Node","children":[{"name":"X","kind":"Sprite","w":4,"h":4,"texture":"a\\b.png"}]}}`,
 		"script bad":    `{"version":1,"scene":{"name":"M","kind":"Node","script":"../x.tdsl"}}`,
 		"script ext":    `{"version":1,"scene":{"name":"M","kind":"Node","script":"x.png"}}`,
@@ -367,5 +369,16 @@ func TestAliveNotSavedWhereItCannotWork(t *testing.T) {
 	}
 	if _, err := Unmarshal(data); err != nil {
 		t.Fatalf("saved file must load: %v", err)
+	}
+}
+
+func TestVimgTexture(t *testing.T) {
+	in := `{"version":5,"scene":{"name":"M","kind":"Node","children":[{"name":"X","kind":"Sprite","w":4,"h":4,"texture":"assets/hero.vimg"}]}}`
+	s, err := Unmarshal([]byte(in))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Root.Children[0].Texture; got != "assets/hero.vimg" {
+		t.Fatalf("texture %q", got)
 	}
 }

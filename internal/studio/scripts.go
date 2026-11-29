@@ -7,9 +7,9 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/vide2d/vide-studio/internal/assets"
-	"github.com/vide2d/vide-studio/internal/projfs"
-	"github.com/vide2d/vide-studio/internal/scene"
+	"github.com/mefoxdev/vide-formats/assets"
+	"github.com/mefoxdev/vide-formats/projfs"
+	"github.com/mefoxdev/vide-formats/scene"
 )
 
 const scriptExt = ".tdsl"
@@ -76,7 +76,7 @@ func (s *Studio) newScript(n *scene.Node) error {
 		return errors.New("this project has no folder, so scripts cannot be created")
 	}
 	stem := safeFileName(n.Name)
-	content := fmt.Sprintf("# Script for %s\n\nwhen start\n  print \"{name} is ready\"\n", strings.NewReplacer("\n", " ", "\r", " ").Replace(n.Name))
+	content := fmt.Sprintf("# Script for %s\n\nwhen start\n\tprint \"{name} is ready\"\n", strings.NewReplacer("\n", " ", "\r", " ").Replace(n.Name))
 	for i := 1; i < 1000; i++ {
 		rel := stem + scriptExt
 		if i > 1 {

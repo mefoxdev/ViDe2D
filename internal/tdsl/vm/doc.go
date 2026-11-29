@@ -41,7 +41,7 @@
 //
 // The world is reached through Host: object properties, movement, and the
 // queries and actions of the stage with collisions (Find, All, Count,
-// Distance, Touching, Overlapping, MoveAvoiding, Spawn, Mouse, Clicked). The
+// Distance, Touching, Overlapping, MoveAvoiding, MoveSlide, Colliding, Spawn, Mouse, Clicked). The
 // geometry itself (boxes, touching rules, broadphase) belongs to the host;
 // the VM only fixes the contract:
 //

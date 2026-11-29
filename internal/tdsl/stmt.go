@@ -167,6 +167,13 @@ func (p *parser) parseCommand() Stmt {
 	pos := t.pos()
 	switch t.text {
 	case "move":
+		if p.isKw("and") {
+			p.next()
+			p.expectWord("move and slide by 3, 0", "slide")
+			p.expectWord("move and slide by 3, 0", "by")
+			x, y := p.parseXY(false)
+			return &MoveSlide{Pos: pos, X: x, Y: y}
+		}
 		if p.isKw("to") {
 			p.next()
 			x, y := p.parseXY(false)
@@ -191,6 +198,10 @@ func (p *parser) parseCommand() Stmt {
 		p.expectWord("turn by 90", "by")
 		return &Turn{Pos: pos, By: p.parseExpr()}
 	case "show":
+		if n := p.tok(); n.is(tName, "toast") { // «show toast "текст"»
+			p.next()
+			return &Toast{Pos: pos, Text: p.parseExpr()}
+		}
 		return &Show{Pos: pos}
 	case "hide":
 		return &Hide{Pos: pos}

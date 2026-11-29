@@ -200,7 +200,7 @@ func TestStoreIDIsStableAndTellsProjectsApart(t *testing.T) {
 
 func TestRememberAndRecallFromScripts(t *testing.T) {
 	g := newGP(t)
-	g.script("a", "when key a pressed\n  remember \"score\" as [10, \"x\", yes]\n  remember \"name\" as \"Лис\"\nwhen key b pressed\n  print recall(\"score\", 0)\n  print recall(\"name\", \"?\")\n  print recall(\"none\", 42)\n")
+	g.script("a", "when key a pressed\n\tremember \"score\" as [10, \"x\", yes]\n\tremember \"name\" as \"Лис\"\nwhen key b pressed\n\tprint recall(\"score\", 0)\n\tprint recall(\"name\", \"?\")\n\tprint recall(\"none\", 42)\n")
 	g.scene("", 60, 320, 180, sprite("a", 0, 0, scr("a")))
 	sim := g.sim()
 	g.in.Press("a")
@@ -218,7 +218,7 @@ func TestRememberAndRecallFromScripts(t *testing.T) {
 
 func TestRememberLimitsFromScripts(t *testing.T) {
 	g := newGP(t)
-	g.script("a", "when start\n  var i = 0\n  repeat 1100 times\n    i += 1\n    remember \"k{i}\" as i\n")
+	g.script("a", "when start\n\tvar i = 0\n\trepeat 1100 times\n\t\ti += 1\n\t\tremember \"k{i}\" as i\n")
 	g.scene("", 60, 320, 180, sprite("a", 0, 0, scr("a")))
 	sim := g.sim()
 	simSteps(t, sim, 1)
@@ -230,7 +230,7 @@ func TestRememberLimitsFromScripts(t *testing.T) {
 func TestMemoryIsSavedOncePerSecondAndOnTheWay(t *testing.T) {
 	dir := t.TempDir()
 	root := t.TempDir()
-	write(t, root, "scripts/a.tdsl", "when start\n  remember \"x\" as 1\nwhen key a pressed\n  remember \"y\" as 2\n  go to scene \"two\"\n")
+	write(t, root, "scripts/a.tdsl", "when start\n\tremember \"x\" as 1\nwhen key a pressed\n\tremember \"y\" as 2\n\tgo to scene \"two\"\n")
 	write(t, root, "project.vide.json", doc("scene", `"tick_rate":60,`, sprite("a", 0, 0, scr("a"))))
 	write(t, root, "game/scenes/two.vide.json", doc("scene", "", ""))
 	st := NewFileStore(dir, root, nil)

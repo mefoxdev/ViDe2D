@@ -2,3 +2,17 @@ ROADMAP.md
 
 # Build output
 /dist/
+
+# Stray build output and scratch projects outside examples/
+/vide-run
+/vide-studio
+/vide-client
+examples/**/vide-run
+/game/
+/scripts/
+/assets/
+/project.vide.json
+
+# Dopler build output
+/out/
+/.dopler/

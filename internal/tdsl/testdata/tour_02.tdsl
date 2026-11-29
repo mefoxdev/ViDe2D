@@ -1,2 +1,2 @@
 when key space pressed
-  play sound "jump.wav"
+	play sound "jump.wav"

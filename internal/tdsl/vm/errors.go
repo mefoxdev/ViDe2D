@@ -30,6 +30,8 @@ const (
 	CodeUnsupported = "TD499"
 	CodeInternal    = "TD405" // a bug of the engine, caught by recover
 	CodeOffline     = "TD406" // a command that cannot run while an object lives offline
+	CodeUINode      = "TD308" // a UI property used on an object that is not a UI node
+	CodeUIValue     = "TD309" // a UI property was given a value it cannot take
 )
 
 // Error is a runtime error of a script: it stops one handler run only.

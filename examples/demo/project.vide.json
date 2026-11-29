@@ -1,9 +1,19 @@
 {
-  "version": 3,
+  "version": 5,
+  "type": "scene",
   "image_mode": "pixel",
+  "tile_size": 16,
+  "map": "game/maps/world.vide.json",
+  "view": {
+    "w": 320,
+    "h": 180
+  },
+  "tick_rate": 60,
   "scene": {
     "name": "Demo",
     "kind": "Node",
+    "x": 0,
+    "y": 0,
     "children": [
       {
         "name": "hero",
@@ -36,9 +46,9 @@
         "w": 120,
         "h": 14,
         "color": "#e2e5ec",
+        "script": "scripts/score.tdsl",
         "text": "Coins: 0 of 1",
-        "font_size": 10,
-        "script": "scripts/score.tdsl"
+        "font_size": 10
       },
       {
         "name": "Star",
@@ -58,9 +68,28 @@
         "x": 150,
         "y": 30,
         "ref": "game/objects/pair.vide.json"
+      },
+      {
+        "name": "coin2",
+        "kind": "Instance",
+        "x": 29,
+        "y": 96,
+        "ref": "game/objects/coin.vide.json"
+      },
+      {
+        "name": "hero-v2",
+        "kind": "Instance",
+        "x": -16,
+        "y": 96,
+        "ref": "game/objects/hero-v2.vide.json"
+      },
+      {
+        "name": "hero-v3",
+        "kind": "Instance",
+        "x": 81,
+        "y": 61,
+        "ref": "game/objects/hero-v3.vide.json"
       }
     ]
-  },
-  "type": "scene",
-  "map": "game/maps/world.vide.json"
+  }
 }

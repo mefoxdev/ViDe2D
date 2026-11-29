@@ -10,7 +10,7 @@ import (
 // ---- 1. round(...) как функция ----
 
 func TestRoundFunction(t *testing.T) {
-	s, errs := Parse("when start\n  x = round(3.4)\n  y = round (x) + 1\n  next round\n")
+	s, errs := Parse("when start\n\tx = round(3.4)\n\ty = round (x) + 1\n\tnext round\n")
 	if len(errs) != 0 {
 		t.Fatalf("round(...) должен разбираться: %v", errs)
 	}
@@ -23,17 +23,17 @@ func TestRoundFunction(t *testing.T) {
 		t.Errorf("«next round» должно остаться командой, получено %T", h.Body[2])
 	}
 	// «round» без скобок как значение по-прежнему ошибка
-	if _, errs := Parse("when start\n  x = round\n"); len(errs) == 0 {
+	if _, errs := Parse("when start\n\tx = round\n"); len(errs) == 0 {
 		t.Error("«x = round» должно быть ошибкой")
 	}
 	// Check: типы и число аргументов
-	if got := codes(checkSrc(t, "when start\n  x = round(3.4)\n  next round\n", nil)); got != "" {
+	if got := codes(checkSrc(t, "when start\n\tx = round(3.4)\n\tnext round\n", nil)); got != "" {
 		t.Errorf("round(3.4): %q", got)
 	}
-	if got := codes(checkSrc(t, "when start\n  x = round(\"a\")\n", nil)); got != "TD205" {
+	if got := codes(checkSrc(t, "when start\n\tx = round(\"a\")\n", nil)); got != "TD205" {
 		t.Errorf("round(\"a\"): %q", got)
 	}
-	if got := codes(checkSrc(t, "when start\n  x = round(1, 2)\n", nil)); got != "TD203" {
+	if got := codes(checkSrc(t, "when start\n\tx = round(1, 2)\n", nil)); got != "TD203" {
 		t.Errorf("round(1, 2): %q", got)
 	}
 }
@@ -42,34 +42,34 @@ func TestRoundFunction(t *testing.T) {
 
 func TestDirectionNames(t *testing.T) {
 	for _, name := range []string{"lift", "dawn", "ups", "Left"} {
-		src := "when start\n  var " + name + " = left\n  move " + name + " by 2\n"
+		src := "when start\n\tvar " + name + " = left\n\tmove " + name + " by 2\n"
 		if got := codes(checkSrc(t, src, nil)); got != "" {
 			t.Errorf("%s: ложная ошибка %q", name, got)
 		}
 		// параметр и переменная цикла
-		src = "to f(" + name + ")\n  move " + name + " by 2\nwhen start\n  f(left)\n"
+		src = "to f(" + name + ")\n\tmove " + name + " by 2\nwhen start\n\tf(left)\n"
 		if got := codes(checkSrc(t, src, nil)); got != "" {
 			t.Errorf("параметр %s: ложная ошибка %q", name, got)
 		}
 		// переменная верхнего уровня
-		src = "var " + name + " = up\nwhen start\n  move " + name + " by 2\n"
+		src = "var " + name + " = up\nwhen start\n\tmove " + name + " by 2\n"
 		if got := codes(checkSrc(t, src, projEnv)); got != "" {
 			t.Errorf("верхний уровень %s: ложная ошибка %q", name, got)
 		}
 	}
-	errs := checkSrc(t, "when start\n  move rigth by 5\n", projEnv)
+	errs := checkSrc(t, "when start\n\tmove rigth by 5\n", projEnv)
 	if codes(errs) != "TD004" || !strings.Contains(errs[0].Hint, "right") {
 		t.Errorf("опечатка rigth: %v", errs)
 	}
-	if got := codes(checkSrc(t, "when start\n  move Left by 5\n", nil)); got != "TD004" {
+	if got := codes(checkSrc(t, "when start\n\tmove Left by 5\n", nil)); got != "TD004" {
 		t.Errorf("Left без объявления: %q", got)
 	}
 	// несходное имя — обычная неизвестная переменная, а не TD004
-	if got := codes(checkSrc(t, "when start\n  move heading by 5\n", projEnv)); got != "TD101" {
+	if got := codes(checkSrc(t, "when start\n\tmove heading by 5\n", projEnv)); got != "TD101" {
 		t.Errorf("heading: %q", got)
 	}
 	// парсер молчит
-	if _, perrs := Parse("when start\n  move rigth by 5\n"); len(perrs) != 0 {
+	if _, perrs := Parse("when start\n\tmove rigth by 5\n"); len(perrs) != 0 {
 		t.Errorf("парсер не должен ругаться: %v", perrs)
 	}
 }
@@ -77,19 +77,19 @@ func TestDirectionNames(t *testing.T) {
 // ---- 3. ошибка лексера важнее ошибки парсера на той же строке ----
 
 func TestLexErrorWins(t *testing.T) {
-	wantError(t, "when start\n  print @\n", "TD005", 2, 9, 10, "Неожиданный символ «@»", "")
-	wantError(t, "when start\n  print 1 + $\n", "TD005", 2, 13, 14, "Неожиданный символ «$»", "")
-	wantError(t, "when start\n  print \"abc\n", "TD003", 2, 9, 13, "Не закрыта кавычка", "Добавьте « \" » в конце текста.")
-	wantError(t, "when start\n  x = (1 @ 2\n", "TD005", 2, 10, 11, "Неожиданный символ", "")
+	wantError(t, "when start\n\tprint @\n", "TD005", 2, 8, 9, "Неожиданный символ «@»", "")
+	wantError(t, "when start\n\tprint 1 + $\n", "TD005", 2, 12, 13, "Неожиданный символ «$»", "")
+	wantError(t, "when start\n\tprint \"abc\n", "TD003", 2, 8, 12, "Не закрыта кавычка", "Добавьте « \" » в конце текста.")
+	wantError(t, "when start\n\tx = (1 @ 2\n", "TD005", 2, 9, 10, "Неожиданный символ", "")
 	// без лексической ошибки по-прежнему побеждает самая левая
-	wantError(t, "when start\n  print min(1, 2\n", "TD006", 2, 12, 13, "Не закрыта скобка", "Добавьте «)».")
+	wantError(t, "when start\n\tprint min(1, 2\n", "TD006", 2, 11, 12, "Не закрыта скобка", "Добавьте «)».")
 }
 
 // ---- 4. пределы длины и размера ----
 
 func TestChainLimit(t *testing.T) {
 	for name, op := range map[string]string{"+": "+", "-": "-", "*": "*", "and": " and ", "or": " or "} {
-		src := "var a = 1" + strings.Repeat(op+"1", maxChain+5) + "\nwhen start\n  print a\n"
+		src := "var a = 1" + strings.Repeat(op+"1", maxChain+5) + "\nwhen start\n\tprint a\n"
 		script, errs := Parse(src)
 		if len(errs) != 1 || errs[0].Code != "TD005" || !strings.Contains(errs[0].Message, "слишком длинное") || errs[0].Line != 1 {
 			t.Errorf("%s: %v", name, errs)
@@ -109,7 +109,7 @@ func TestChainLimit(t *testing.T) {
 		t.Errorf("точки: %v", errs)
 	}
 	// ровно в пределах: ни Check, ни String не должны падать
-	deep := "var a = 1" + strings.Repeat("+1", maxChain-1) + "\nwhen start\n  print a\n"
+	deep := "var a = 1" + strings.Repeat("+1", maxChain-1) + "\nwhen start\n\tprint a\n"
 	script, errs := Parse(deep)
 	if len(errs) != 0 {
 		t.Fatalf("цепочка длиной %d должна разбираться: %v", maxChain, errs)
@@ -137,11 +137,11 @@ func TestSourceSizeLimit(t *testing.T) {
 
 func TestWrongTypeMessages(t *testing.T) {
 	cases := []struct{ src, want string }{
-		{"when start\n  print [1] * 2\n", "Для «*»: ожидается число, а тут список."},
-		{"when start\n  x = \"a\"\n", "Здесь хранится число, а записывается текст."},
-		{"when touch 5\n  print 1\n", "После «touch» ожидается метка в кавычках или объект, а тут число."},
-		{"when start\n  print abs(\"a\")\n", "Для «abs»: ожидается число, а тут текст."},
-		{"when start\n  print -\"a\"\n", "После минуса: ожидается число, а тут текст."},
+		{"when start\n\tprint [1] * 2\n", "Для «*»: ожидается число, а тут список."},
+		{"when start\n\tx = \"a\"\n", "Здесь хранится число, а записывается текст."},
+		{"when touch 5\n\tprint 1\n", "После «touch» ожидается метка в кавычках или объект, а тут число."},
+		{"when start\n\tprint abs(\"a\")\n", "Для «abs»: ожидается число, а тут текст."},
+		{"when start\n\tprint -\"a\"\n", "После минуса: ожидается число, а тут текст."},
 	}
 	for _, c := range cases {
 		errs := checkSrc(t, c.src, nil)
@@ -163,10 +163,10 @@ func TestUnderlineSourceLength(t *testing.T) {
 		src      string
 		col, end int
 	}{
-		{"when start\n  tag = 0.50\n", 9, 13},
-		{"when start\n  tag = 007\n", 9, 12},
-		{"when start\n  x = \"a\\nb\"\n", 7, 13},
-		{"when start\n  x = \"{y}x\"\n", 7, 13},
+		{"when start\n\ttag = 0.50\n", 8, 12},
+		{"when start\n\ttag = 007\n", 8, 11},
+		{"when start\n\tx = \"a\\nb\"\n", 6, 12},
+		{"when start\n\tx = \"{y}x\"\n", 6, 12},
 	}
 	for _, c := range cases {
 		errs := checkSrc(t, c.src, nil)
@@ -179,11 +179,11 @@ func TestUnderlineSourceLength(t *testing.T) {
 // ---- 7. запятая в конце ----
 
 func TestTrailingComma(t *testing.T) {
-	wantError(t, "when start\n  print f(1,)\n", "TD005", 2, 12, 13, "После запятой нужно значение — уберите запятую.", "")
-	wantError(t, "when start\n  var a = [1, 2,]\n", "TD005", 2, 16, 17, "После запятой нужно значение — уберите запятую.", "")
-	wantError(t, "var a = [\n  1,\n  2,\n]\n", "TD005", 3, 4, 5, "После запятой нужно значение", "")
-	wantError(t, "to f(a,)\n  print a\n", "TD005", 1, 7, 8, "После запятой нужно значение", "")
-	for _, src := range []string{"when start\n  print f(1, 2)\n", "var a = [1, 2]\n", "var a = []\n"} {
+	wantError(t, "when start\n\tprint f(1,)\n", "TD005", 2, 11, 12, "После запятой нужно значение — уберите запятую.", "")
+	wantError(t, "when start\n\tvar a = [1, 2,]\n", "TD005", 2, 15, 16, "После запятой нужно значение — уберите запятую.", "")
+	wantError(t, "var a = [\n\t1,\n\t2,\n]\n", "TD005", 3, 3, 4, "После запятой нужно значение", "")
+	wantError(t, "to f(a,)\n\tprint a\n", "TD005", 1, 7, 8, "После запятой нужно значение", "")
+	for _, src := range []string{"when start\n\tprint f(1, 2)\n", "var a = [1, 2]\n", "var a = []\n"} {
 		if _, errs := Parse(src); len(errs) != 0 {
 			t.Errorf("%q: %v", src, errs)
 		}
@@ -193,8 +193,8 @@ func TestTrailingComma(t *testing.T) {
 // ---- 8. BOM ----
 
 func TestBOMColumns(t *testing.T) {
-	src := "\uFEFFwhen start\n  print 1\n"
-	plain := "when start\n  print 1\n"
+	src := "\uFEFFwhen start\n\tprint 1\n"
+	plain := "when start\n\tprint 1\n"
 	a, b := Highlight(src), Highlight(plain)
 	if len(a) != len(b) {
 		t.Fatalf("число строк: %d и %d", len(a), len(b))
@@ -214,7 +214,7 @@ func TestBOMColumns(t *testing.T) {
 	if len(ca) == 0 || len(ca) != len(cb) || ca[0] != cb[0] {
 		t.Errorf("Complete с BOM: %v и %v", ca, cb)
 	}
-	_, errs := Parse("\uFEFFwhen start\n  print @\n")
+	_, errs := Parse("\uFEFFwhen start\n\tprint @\n")
 	if len(errs) != 1 {
 		t.Fatalf("%v", errs)
 	}
@@ -230,20 +230,20 @@ func TestBOMColumns(t *testing.T) {
 // ---- 11. touching: событие и функция ----
 
 func TestTouching(t *testing.T) {
-	src := "when touch \"coin\"\n  destroy other\nwhen stop touching \"coin\"\n  print 1\n" +
-		"when update\n  if touching(\"wall\", down) and not touching(\"x\")\n    print 2\n"
+	src := "when touch \"coin\"\n\tdestroy other\nwhen stop touching \"coin\"\n\tprint 1\n" +
+		"when update\n\tif touching(\"wall\", down) and not touching(\"x\")\n\t\tprint 2\n"
 	if got := codes(checkSrc(t, src, nil)); got != "" {
 		t.Errorf("touching: %q", got)
 	}
 	// «touching» — имя встроенной функции, как переменную его не объявить
-	if got := codes(checkSrc(t, "var touching = 1\nwhen start\n  print 1\n", nil)); got != "TD103" {
+	if got := codes(checkSrc(t, "var touching = 1\nwhen start\n\tprint 1\n", nil)); got != "TD103" {
 		t.Errorf("var touching: %q", got)
 	}
-	wantError(t, "when stop moving \"coin\"\n  print 1\n", "TD005", 1, 11, 17, "touching", "")
-	if got := codes(checkSrc(t, "when start\n  print touching(1)\n", nil)); got != "" {
+	wantError(t, "when stop moving \"coin\"\n\tprint 1\n", "TD005", 1, 11, 17, "touching", "")
+	if got := codes(checkSrc(t, "when start\n\tprint touching(1)\n", nil)); got != "" {
 		t.Errorf("touching(1) тип первого аргумента не проверяется: %q", got)
 	}
-	if got := codes(checkSrc(t, "when start\n  print touching(\"a\", 5)\n", nil)); got != "TD205" {
+	if got := codes(checkSrc(t, "when start\n\tprint touching(\"a\", 5)\n", nil)); got != "TD205" {
 		t.Errorf("touching(\"a\", 5): %q", got)
 	}
 }

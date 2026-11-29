@@ -8,9 +8,10 @@ import (
 	"strings"
 
 	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
-	"github.com/vide2d/vide-studio/internal/projfs"
-	"github.com/vide2d/vide-studio/internal/scene"
+	"github.com/mefoxdev/vide-formats/projfs"
+	"github.com/mefoxdev/vide-formats/scene"
 	"github.com/vide2d/vide-studio/internal/ui"
 )
 
@@ -26,6 +27,8 @@ var (
 	colSound = color.RGBA{0xe5, 0xa2, 0x4b, 0xff}
 	colScene = color.RGBA{0x4f, 0x9d, 0xff, 0xff}
 	colDir   = color.RGBA{0xae, 0xb6, 0xc7, 0xff}
+	colTheme = color.RGBA{0x5c, 0xd6, 0xd6, 0xff}
+	colFont  = color.RGBA{0xe0, 0x8f, 0xc0, 0xff}
 	colOther = color.RGBA{0x6b, 0x71, 0x80, 0xff}
 )
 
@@ -43,6 +46,10 @@ func kindColor(k projfs.Kind) color.RGBA {
 		return colDocObject
 	case projfs.KindMap:
 		return colDocMap
+	case projfs.KindTheme:
+		return colTheme
+	case projfs.KindFont:
+		return colFont
 	case projfs.KindDir:
 		return colDir
 	}
@@ -60,6 +67,8 @@ var projChips = []struct {
 	{"Scenes", projfs.KindScene, 70},
 	{"Objects", projfs.KindObject, 74},
 	{"Maps", projfs.KindMap, 58},
+	{"Themes", projfs.KindTheme, 66},
+	{"Fonts", projfs.KindFont, 58},
 }
 
 type projState struct {
@@ -83,7 +92,9 @@ type projState struct {
 }
 
 func (s *Studio) refreshProject() {
-	s.tex.reset()
+	s.texChanged()
+	s.uiInsp.themes = nil // theme documents may have changed on disk
+	s.uiVer++
 	p := &s.proj
 	p.top, p.truncated = projfs.Scan(p.dir)
 	if p.collapsed == nil {
@@ -196,8 +207,9 @@ func (s *Studio) setTexture(n *scene.Node, rel string) bool {
 }
 
 func (s *Studio) setScript(n *scene.Node, rel string) bool {
-	if n == nil || !s.scriptExists(rel) {
-		return false
+	if err := s.scriptError(n, rel); err != nil {
+		s.Logf("Cannot use %s: %v", rel, err)
+		return false // e.g. a collider is data of its body and has no script
 	}
 	n.Script = rel
 	s.Logf("%s: script %s", n.Name, rel)
@@ -231,18 +243,33 @@ func (s *Studio) projPanel(r image.Rectangle) {
 	switch p.selKind {
 	case projfs.KindImage:
 		canAssign = s.sel != nil && s.sel.Kind == scene.KindSprite
-	case projfs.KindCode:
+	case projfs.KindCode, projfs.KindTheme:
 		canAssign = s.sel != nil
 	}
 	if u.Button(image.Rect(x, by, x+70, by+24), "Assign", canAssign && p.sel != "") {
 		if p.selKind == projfs.KindImage {
 			s.setTexture(s.sel, p.sel)
+		} else if p.selKind == projfs.KindTheme {
+			s.dropAssign(p.sel, projfs.KindTheme, s.sel)
 		} else {
 			s.setScript(s.sel, p.sel)
 		}
 	}
 	x += 82
+	if u.Button(image.Rect(x, by, x+54, by+24), "Edit", p.selKind == projfs.KindImage && p.sel != "") {
+		s.editImage(p.sel)
+	}
+	x += 60
+	if u.Button(image.Rect(x, by, x+76, by+24), "+ Theme", p.dir != "") {
+		s.newThemeNamed(s.freeThemeName())
+	}
+	x += 82
+	rowsUsed := 1
 	for _, c := range projChips {
+		if x+c.w > r.Max.X-6 && x > r.Min.X+10 { // the chips wrap to the next row
+			x, by = r.Min.X+6, by+28
+			rowsUsed++
+		}
 		b := image.Rect(x, by, x+c.w, by+24)
 		x += c.w + 4
 		col, on, hover := kindColor(c.kind), p.filter[c.kind], u.Hover(b)
@@ -267,7 +294,7 @@ func (s *Studio) projPanel(r image.Rectangle) {
 		u.Text(image.Rect(x+6, by, r.Max.X, by+24), "list cut: too many files", u.Theme.TextDim)
 	}
 
-	body := image.Rect(r.Min.X, r.Min.Y+32, r.Max.X, r.Max.Y)
+	body := image.Rect(r.Min.X, r.Min.Y+4+rowsUsed*28, r.Max.X, r.Max.Y)
 	if p.dir == "" {
 		u.Text(image.Rect(body.Min.X+8, body.Min.Y+4, body.Max.X, body.Min.Y+4+ui.LineHeight), "This project has no folder yet — there are no files to show.", u.Theme.TextDim)
 		return
@@ -298,6 +325,10 @@ func (s *Studio) projPanel(r image.Rectangle) {
 		hover := u.Hover(vis)
 		if hover && u.Pressed {
 			s.projClick(e)
+		}
+		if hover && u.RightPressed && e.Kind == projfs.KindTheme {
+			p.sel, p.selKind = e.Path, e.Kind
+			s.projCtx = projCtxState{open: true, fresh: true, at: image.Pt(u.MX, u.MY), rel: e.Path}
 		}
 		selected := e.Path == p.sel
 		col := kindColor(e.Kind)
@@ -350,10 +381,15 @@ func (s *Studio) projClick(e *projfs.Entry) {
 		p.collapsed[e.Path] = !p.collapsed[e.Path] // a single click toggles a folder
 	case double && e.Kind == projfs.KindCode:
 		s.openInCode(e.Path)
+	case double && e.Kind == projfs.KindImage && isVimgPath(e.Path):
+		s.openVimg(e.Path)
 	case double && (e.Kind == projfs.KindScene || e.Kind == projfs.KindObject || e.Kind == projfs.KindMap):
 		s.openDoc(e.Path)
+	case double && e.Kind == projfs.KindTheme:
+		s.openTheme(e.Path)
 	default:
-		if e.Kind == projfs.KindImage || e.Kind == projfs.KindCode {
+		switch e.Kind {
+		case projfs.KindImage, projfs.KindCode, projfs.KindObject, projfs.KindMap, projfs.KindScene, projfs.KindTheme:
 			p.press, p.pressK, p.pressAt = e.Path, e.Kind, image.Pt(s.ui.MX, s.ui.MY)
 		}
 	}
@@ -376,8 +412,15 @@ func (s *Studio) projPreview(r image.Rectangle) {
 	label := map[projfs.Kind]string{
 		projfs.KindCode: "Code (TrueDSL)", projfs.KindImage: "Image", projfs.KindSound: "Sound",
 		projfs.KindScene: "Scene", projfs.KindObject: "Object", projfs.KindMap: "Map", projfs.KindDir: "Folder", projfs.KindOther: "Not used by the game",
+		projfs.KindTheme: "UI theme", projfs.KindFont: "Font",
 	}[p.selKind]
-	u.Text(line(2), label, col)
+	if p.selKind == projfs.KindImage {
+		label = "Image (PNG): Edit converts it to .vimg"
+		if isVimgPath(p.sel) {
+			label = "Image (.vimg): double-click to edit"
+		}
+	}
+	u.Text(line(2), u.FitText(label, float64(r.Dx()-16)), col)
 	switch p.selKind {
 	case projfs.KindImage:
 		img := s.tex.get(p.sel)
@@ -403,6 +446,11 @@ func (s *Studio) projPreview(r image.Rectangle) {
 		u.Text(line(3), "use: go to scene \""+name+"\"", u.Theme.TextDim)
 	case projfs.KindObject, projfs.KindMap:
 		u.Text(line(3), "double-click to open", u.Theme.TextDim)
+	case projfs.KindTheme:
+		u.Text(line(3), "double-click: edit in the Theme panel", u.Theme.TextDim)
+		u.Text(line(4), "drag onto a scene root or a UI node to use it", u.Theme.TextDim)
+	case projfs.KindFont:
+		u.Text(line(3), fontFileKind(p.sel)+": give it a name in a theme (Theme panel)", u.Theme.TextDim)
 	case projfs.KindSound:
 		u.Text(line(3), "use: play sound \""+path.Base(p.sel)+"\"", u.Theme.TextDim)
 	}
@@ -416,7 +464,11 @@ func (s *Studio) projDrag() {
 	}
 	if !u.Down {
 		if p.drag {
-			s.dropFile(p.press, p.pressK, u.MX, u.MY)
+			if image.Pt(u.MX, u.MY).In(s.tree.rect) {
+				s.dropFileOnTree(p.press, p.pressK, image.Pt(u.MX, u.MY))
+			} else {
+				s.dropFile(p.press, p.pressK, u.MX, u.MY)
+			}
 		}
 		p.press, p.drag = "", false
 		return
@@ -428,7 +480,15 @@ func (s *Studio) projDrag() {
 		return
 	}
 	mx, my := u.MX, u.MY
+	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+		p.press, p.drag = "", false // Escape cancels the drag
+		return
+	}
 	over := image.Pt(mx, my).In(s.vp)
+	if image.Pt(mx, my).In(s.tree.rect) {
+		over = false
+		s.hoverFileOnTree(p.press, p.pressK, image.Pt(mx, my)) // draws the drop indicator and what the drop does
+	}
 	col := kindColor(p.pressK)
 	label := path.Base(p.press)
 	var img *ebiten.Image
@@ -459,38 +519,6 @@ func abs(x int) int {
 	return x
 }
 
-// dropFile applies a dropped file to the object under the cursor: an image
-// becomes a sprite's texture (or a new sprite if the spot is empty), a script
-// becomes the object's script.
-func (s *Studio) dropFile(rel string, kind projfs.Kind, mx, my int) {
-	if !image.Pt(mx, my).In(s.vp) {
-		return
-	}
-	wx, wy := s.toWorld(mx, my)
-	hit := s.hit(wx, wy)
-	switch kind {
-	case projfs.KindCode:
-		if hit != nil && s.setScript(hit, rel) {
-			s.sel = hit
-		}
-	case projfs.KindImage:
-		if hit != nil && hit.Kind == scene.KindSprite {
-			if s.setTexture(hit, rel) {
-				s.sel = hit
-			}
-			return
-		}
-		name := strings.TrimSuffix(path.Base(rel), path.Ext(rel))
-		n := s.scene.Add(nil, scene.KindSprite, name)
-		if !s.setTexture(n, rel) {
-			s.scene.Remove(n)
-			return
-		}
-		n.X, n.Y = wx-n.W/2, wy-n.H/2
-		s.sel = n
-	}
-}
-
 // projDirFor returns the project root for the file the studio was started
 // with (an absolute path): the file's own folder (projfs.FileRoot); see
 // docs/TECH.md ("Project root"). A scene in game/scenes therefore gets a root
@@ -500,4 +528,18 @@ func projDirFor(file string) string {
 		return ""
 	}
 	return projfs.FileRoot(file)
+}
+
+func isVimgPath(rel string) bool { return strings.HasSuffix(strings.ToLower(rel), ".vimg") }
+
+// editImage opens an image in the Vimg panel: a .vimg directly, a PNG
+// converted to a new .vimg next to it (the PNG stays as it is).
+func (s *Studio) editImage(rel string) {
+	if isVimgPath(rel) {
+		s.openVimg(rel)
+		return
+	}
+	if err := s.convertPNG(rel); err != nil {
+		s.Logf("Cannot convert %s: %v", rel, err)
+	}
 }

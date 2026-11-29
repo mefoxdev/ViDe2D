@@ -98,7 +98,7 @@ func TestLifeEquivalentMovementAtAllRates(t *testing.T) {
 	for _, rate := range []int{60, 90, 120} {
 		w, sink := lifeWorld(t, rate, map[ChunkKey]string{
 			{1, 0}: alive("walker", 10, 10, scr("walk")) + "," + sprite("frozen", 10, 40, scr("walk")),
-		}, map[string]string{"walk": "when update\n  move right by 60 per second\n"}, "")
+		}, map[string]string{"walk": "when update\n\tmove right by 60 per second\n"}, "")
 		steps(t, w, 3)
 		u := away(t, w) // the chunk was loaded for u steps
 		if w.LifeObjects() != 1 {
@@ -127,7 +127,7 @@ func TestLifeEquivalentMovementAtAllRates(t *testing.T) {
 func TestLifeStateAfterReload(t *testing.T) {
 	w, sink := lifeWorld(t, 60, map[ChunkKey]string{
 		{1, 0}: alive("cow", 10, 10, scr("cow")),
-	}, map[string]string{"cow": "var n = 0\nvar log = []\nwhen every 1 seconds\n  n += 1\n  add n to log\nwhen update\n  y += 1\n"}, "")
+	}, map[string]string{"cow": "var n = 0\nvar log = []\nwhen every 1 seconds\n\tn += 1\n\tadd n to log\nwhen update\n\ty += 1\n"}, "")
 	steps(t, w, 2)
 	u := away(t, w)
 	for w.Tick < u+3*60+5 {
@@ -157,7 +157,7 @@ func TestLifeDeterministicAndRateIndependent(t *testing.T) {
 	run := func(rate int) result {
 		w, sink := lifeWorld(t, rate, map[ChunkKey]string{
 			{1, 0}: alive("a", 10, 10, scr("a")) + "," + alive("b", 60, 10, scr("a")),
-		}, map[string]string{"a": "var n = 0\nvar t = 0\nwhen every 0.5 seconds\n  n += 1\nwhen update\n  t += 1 per second\n  move right by 10 per second\n  move down by 5 per second\n"}, "")
+		}, map[string]string{"a": "var n = 0\nvar t = 0\nwhen every 0.5 seconds\n\tn += 1\nwhen update\n\tt += 1 per second\n\tmove right by 10 per second\n\tmove down by 5 per second\n"}, "")
 		steps(t, w, 1)
 		u := away(t, w)
 		for w.Tick < u+uint64(7*rate)+3 {
@@ -197,7 +197,7 @@ func TestLifeBudgetAndCursorFairness(t *testing.T) {
 		kids = append(kids, alive(fmt.Sprintf("o%03d", i), 2+(i%60)*16, 2+(i/60)*16, scr("count")))
 	}
 	w, sink := lifeWorld(t, 60, map[ChunkKey]string{{1, 0}: strings.Join(kids, ",")},
-		map[string]string{"count": "var n = 0\nwhen update\n  n += 1\n"}, "")
+		map[string]string{"count": "var n = 0\nwhen update\n\tn += 1\n"}, "")
 	steps(t, w, 2)
 	u := away(t, w)
 	u1 := w.chunks[ChunkKey{1, 0}]
@@ -255,7 +255,7 @@ func TestLifeStepBudgetIsShared(t *testing.T) {
 		kids = append(kids, alive(fmt.Sprintf("h%03d", i), 2+i*8, 2, scr("heavy")))
 	}
 	w, sink := lifeWorld(t, 60, map[ChunkKey]string{{1, 0}: strings.Join(kids, ",")},
-		map[string]string{"heavy": "var n = 0\nwhen every 1 seconds\n  repeat 500 times\n    n += 1\n"}, "")
+		map[string]string{"heavy": "var n = 0\nwhen every 1 seconds\n\trepeat 500 times\n\t\tn += 1\n"}, "")
 	steps(t, w, 1)
 	u := away(t, w)
 	eng := w.scripts.eng
@@ -290,7 +290,7 @@ func TestLifeStepBudgetIsShared(t *testing.T) {
 func TestLifeDestroyIsPermanent(t *testing.T) {
 	w, sink := lifeWorld(t, 60, map[ChunkKey]string{
 		{1, 0}: alive("fly", 10, 10, scr("fly")) + "," + alive("keep", 40, 10, scr("keep")),
-	}, map[string]string{"fly": "when every 1 seconds\n  destroy\n", "keep": "var n = 0\nwhen every 1 seconds\n  n += 1\n"}, "")
+	}, map[string]string{"fly": "when every 1 seconds\n\tdestroy\n", "keep": "var n = 0\nwhen every 1 seconds\n\tn += 1\n"}, "")
 	steps(t, w, 1)
 	u := away(t, w)
 	for w.Tick < u+62 {
@@ -309,7 +309,7 @@ func TestLifeDestroyIsPermanent(t *testing.T) {
 func TestLifeWaitResumesByElapsedSteps(t *testing.T) {
 	w, sink := lifeWorld(t, 60, map[ChunkKey]string{
 		{1, 0}: alive("w", 10, 10, scr("w")),
-	}, map[string]string{"w": "var n = 0\nwhen every 1 seconds\n  wait 2 seconds\n  n += 1\n"}, "")
+	}, map[string]string{"w": "var n = 0\nwhen every 1 seconds\n\twait 2 seconds\n\tn += 1\n"}, "")
 	steps(t, w, 1)
 	u := away(t, w)
 	for w.Tick < u+2*60+2 {
@@ -331,8 +331,8 @@ func TestLifeWhatOfflineObjectsMayNotDo(t *testing.T) {
 	w, sink := lifeWorld(t, 60, map[ChunkKey]string{
 		{1, 0}: alive("npc", 10, 10, scr("npc")),
 	}, map[string]string{
-		"npc":  "var seen = 0\nwhen every 1 seconds\n  seen = count(\"hero\")\n  Hero.score = 5\nwhen every 2 seconds\n  spawn \"Star\" at 1, 2\nwhen every 3 seconds\n  go to scene \"main\"\nwhen every 4 seconds\n  play sound \"nothing.wav\"\n  send \"ping\"\n  x += 0\n",
-		"hero": "var score = 0\nvar pings = 0\nwhen message \"ping\"\n  pings += 1\n",
+		"npc":  "var seen = 0\nwhen every 1 seconds\n\tseen = count(\"hero\")\n\tHero.score = 5\nwhen every 2 seconds\n\tspawn \"Star\" at 1, 2\nwhen every 3 seconds\n\tgo to scene \"main\"\nwhen every 4 seconds\n\tplay sound \"nothing.wav\"\n\tsend \"ping\"\n\tx += 0\n",
+		"hero": "var score = 0\nvar pings = 0\nwhen message \"ping\"\n\tpings += 1\n",
 	}, sprite("Hero", 5, 5, `,"tag":"hero"`+scr("hero"))+","+sprite("Star", 0, 0, `,"template":true`))
 	steps(t, w, 1)
 	u := away(t, w)
@@ -372,7 +372,7 @@ func TestLifeCapOnObjects(t *testing.T) {
 		kids = append(kids, alive(fmt.Sprintf("o%d", i), 10+i*20, 10, scr("c")))
 	}
 	w, sink := lifeWorld(t, 60, map[ChunkKey]string{{1, 0}: strings.Join(kids, ",")},
-		map[string]string{"c": "var n = 0\nwhen update\n  n += 1\n"}, "")
+		map[string]string{"c": "var n = 0\nwhen update\n\tn += 1\n"}, "")
 	steps(t, w, 1)
 	u := away(t, w)
 	if w.LifeObjects() != 3 {
@@ -400,7 +400,7 @@ func TestLifeGroupMovesWithItsMembers(t *testing.T) {
 	grp := fmt.Sprintf(`{"name":"herd","kind":"Node","x":10,"y":10,"alive":true%s,"children":[%s,%s]}`, scr("walk"),
 		sprite("calf1", 0, 0, ""), sprite("calf2", 20, 0, scr("static")))
 	w, sink := lifeWorld(t, 60, map[ChunkKey]string{{1, 0}: grp},
-		map[string]string{"walk": "when update\n  move right by 30 per second\n", "static": "var k = 7\nwhen every 1 seconds\n  k += 1\n"}, "")
+		map[string]string{"walk": "when update\n\tmove right by 30 per second\n", "static": "var k = 7\nwhen every 1 seconds\n\tk += 1\n"}, "")
 	steps(t, w, 1)
 	u := away(t, w)
 	for w.Tick < u+2*60+1 {
@@ -424,17 +424,17 @@ func TestPlaceChargesTheStepBudgetPerDescendant(t *testing.T) {
 		kids = append(kids, spec{name: fmt.Sprintf("k%d", i), x: i % 20, y: i / 20, w: 2, h: 2})
 	}
 	p := &proj{
-		scripts: map[string]string{"g": "when update\n  move right by 1\n"},
+		scripts: map[string]string{"g": "when update\n\tmove right by 1\n"},
 		specs:   []spec{{name: "G", node: true, script: "g", kids: kids}, {name: "Lone", w: 2, h: 2, script: "l"}},
 	}
-	p.scripts["l"] = "when update\n  move right by 1\n"
+	p.scripts["l"] = "when update\n\tmove right by 1\n"
 	w, _, sink := p.load(t)
 	steps(t, w, 1) // start-up
 	eng := w.scripts.eng
 	used := func() int { steps(t, w, 1); return eng.Limits.FrameSteps - eng.StepsLeft() }
 	both := used()
 	// the group moves 160 descendants: 10 steps more than the lone object's whole frame cost
-	p2 := &proj{scripts: map[string]string{"l": "when update\n  move right by 1\n"}, specs: []spec{{name: "Lone", w: 2, h: 2, script: "l"}}}
+	p2 := &proj{scripts: map[string]string{"l": "when update\n\tmove right by 1\n"}, specs: []spec{{name: "Lone", w: 2, h: 2, script: "l"}}}
 	w2, _, _ := p2.load(t)
 	steps(t, w2, 1)
 	eng2 := w2.scripts.eng
@@ -462,7 +462,7 @@ func TestPlaceChargesTheStepBudgetPerDescendant(t *testing.T) {
 func TestLifeWaitSurvivesTheReload(t *testing.T) {
 	w, sink := lifeWorld(t, 60, map[ChunkKey]string{
 		{1, 0}: alive("w", 10, 10, scr("w")),
-	}, map[string]string{"w": "var n = 0\nwhen every 1 seconds\n  wait 2 seconds\n  n += 1\n"}, "")
+	}, map[string]string{"w": "var n = 0\nwhen every 1 seconds\n\twait 2 seconds\n\tn += 1\n"}, "")
 	steps(t, w, 1)
 	u := away(t, w)
 	for w.Tick < u+62 { // the wait began at u+60 and ends at u+180
@@ -492,7 +492,7 @@ func TestLifeCursorWrapsAcrossChunksAndSurvivesAWake(t *testing.T) {
 		return strings.Join(kids, ",")
 	}
 	w, sink := lifeWorld(t, 60, map[ChunkKey]string{{0, 0}: mk("a"), {1, 0}: mk("b")},
-		map[string]string{"count": "var n = 0\nwhen update\n  n += 1\n"}, "")
+		map[string]string{"count": "var n = 0\nwhen update\n\tn += 1\n"}, "")
 	steps(t, w, 1)
 	u := away(t, w)
 	c0, c1 := w.chunks[ChunkKey{0, 0}], w.chunks[ChunkKey{1, 0}]
@@ -567,8 +567,8 @@ func TestLifeLoopingScriptsDoNotEatTheFrame(t *testing.T) {
 	}
 	w, sink := lifeWorld(t, 60, map[ChunkKey]string{{1, 0}: strings.Join(kids, ",")},
 		map[string]string{
-			"loop": "var n = 0\nwhen every 1 seconds\n  n += 1\n  while yes\n    n += 1\n",
-			"game": "var ticks = 0\nwhen update\n  ticks += 1\n  repeat 200 times\n    ticks += 0\n",
+			"loop": "var n = 0\nwhen every 1 seconds\n\tn += 1\n\twhile yes\n\t\tn += 1\n",
+			"game": "var ticks = 0\nwhen update\n\tticks += 1\n\trepeat 200 times\n\t\tticks += 0\n",
 		}, sprite("game", 5, 5, scr("game")))
 	steps(t, w, 2)
 	u := away(t, w)
@@ -609,8 +609,8 @@ func TestMessagesToSleepingObjects(t *testing.T) {
 	w, sink := lifeWorld(t, 60, map[ChunkKey]string{
 		{1, 0}: alive("cow", 10, 10, scr("cow")),
 	}, map[string]string{
-		"cow":  "var got = 0\nvar lists = 0\nwhen message \"moo\"\n  got += value\nwhen message \"herd\"\n  lists += 1\n",
-		"hero": "var cow = nothing\nwhen start\n  cow = find(\"cow\")\nwhen key a pressed\n  send \"moo\" with 1 to cow\nwhen key b pressed\n  send \"herd\" with [1, 2] to cow\n",
+		"cow":  "var got = 0\nvar lists = 0\nwhen message \"moo\"\n\tgot += value\nwhen message \"herd\"\n\tlists += 1\n",
+		"hero": "var cow = nothing\nwhen start\n\tcow = find(\"cow\")\nwhen key a pressed\n\tsend \"moo\" with 1 to cow\nwhen key b pressed\n\tsend \"herd\" with [1, 2] to cow\n",
 	}, sprite("hero", 5, 5, scr("hero")))
 	in := w.Input.(*InputState)
 	steps(t, w, 2)

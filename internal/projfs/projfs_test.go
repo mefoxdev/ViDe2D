@@ -21,7 +21,7 @@ func mk(t *testing.T, root string, files ...string) {
 
 func TestClassify(t *testing.T) {
 	cases := map[string]Kind{
-		"hero.tdsl": KindCode, "HERO.TDSL": KindCode, "a.png": KindImage, "a.PNG": KindImage,
+		"hero.tdsl": KindCode, "HERO.TDSL": KindCode, "a.png": KindImage, "a.PNG": KindImage, "hero.vimg": KindImage, "Hero.VIMG": KindImage, "x.vimg.json": KindOther,
 		"x.wav": KindSound, "x.ogg": KindSound, "x.mp3": KindSound,
 		"level1.vide.json": KindScene, "project.vide.json": KindScene,
 		"notes.txt": KindOther, "data.json": KindOther, "noext": KindOther, "a.jpg": KindOther,
@@ -126,5 +126,24 @@ func TestClassifyPath(t *testing.T) {
 		if got := ClassifyPath(p); got != want {
 			t.Errorf("%s: got %v want %v", p, got, want)
 		}
+	}
+}
+
+func TestClassifyUIFiles(t *testing.T) {
+	for rel, want := range map[string]Kind{
+		"game/themes/dark.vide.json":    KindTheme,
+		"game/scenes/a.vide.json":       KindScene,
+		"project.vide.json":             KindScene,
+		"assets/fonts/Inter.TTF":        KindFont,
+		"assets/f.otf":                  KindFont,
+		"assets/fonts/tiny.pxfont.json": KindFont,
+		"assets/readme.json":            KindOther,
+	} {
+		if got := ClassifyPath(rel); got != want {
+			t.Errorf("ClassifyPath(%q) = %v, want %v", rel, got, want)
+		}
+	}
+	if !KindTheme.Usable() || !KindFont.Usable() || KindTheme.String() != "theme" || KindFont.String() != "font" {
+		t.Fatal("theme and font kinds")
 	}
 }

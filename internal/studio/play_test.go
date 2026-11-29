@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vide2d/vide-studio/internal/scene"
+	"github.com/mefoxdev/vide-formats/scene"
 )
 
 // TestHelperChild is the fake game: it is run as a subprocess of the test.

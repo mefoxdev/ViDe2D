@@ -91,7 +91,7 @@ func TestTagLoopIsCheap(t *testing.T) {
 		specs = append(specs, spec{name: fmt.Sprintf("b%d", i), x: 100 + i, y: 100, w: 5, h: 5, tag: "b"})
 	}
 	w, _, sink := (&proj{
-		scripts: map[string]string{"m": "when update\n  repeat 200 times\n    tag = \"a\"\n    if touching(\"b\")\n      print \"x\"\n    tag = \"me\"\n"},
+		scripts: map[string]string{"m": "when update\n\trepeat 200 times\n\t\ttag = \"a\"\n\t\tif touching(\"b\")\n\t\t\tprint \"x\"\n\t\ttag = \"me\"\n"},
 		specs:   specs,
 	}).load(t)
 	steps(t, w, 1)
@@ -206,18 +206,18 @@ func TestPendingObjectIsInvisibleToQueries(t *testing.T) {
 		scripts: map[string]string{
 			"gun": `var b = nothing
 when start
-  b = spawn "Bullet" at 3, 3
-  print "exists {exists(b)}"
-  if touching(b)
-    print "touch-sees"
-  if touching("bullet")
-    print "tag-sees"
-  b.hp = 9
-  print "hp {b.hp} {b.x}"
+	b = spawn "Bullet" at 3, 3
+	print "exists {exists(b)}"
+	if touching(b)
+		print "touch-sees"
+	if touching("bullet")
+		print "tag-sees"
+	b.hp = 9
+	print "hp {b.hp} {b.x}"
 when update
-  if touching(b)
-    print "touch2"
-  print "dist {distance(self, b)}"
+	if touching(b)
+		print "touch2"
+	print "dist {distance(self, b)}"
 `,
 			"bullet": "var hp = 1\n",
 		},
@@ -247,7 +247,7 @@ when update
 
 func TestDistanceToPendingObjectIsRefused(t *testing.T) {
 	w, _, sink := (&proj{
-		scripts: map[string]string{"gun": "when start\n  var b = spawn \"Bullet\" at 3, 3\n  print distance(self, b)\n"},
+		scripts: map[string]string{"gun": "when start\n\tvar b = spawn \"Bullet\" at 3, 3\n\tprint distance(self, b)\n"},
 		specs: []spec{
 			{name: "gun", x: 0, y: 0, w: 10, h: 10, script: "gun"},
 			{name: "Bullet", w: 10, h: 10, tag: "bullet", template: true},
@@ -261,7 +261,7 @@ func TestDistanceToPendingObjectIsRefused(t *testing.T) {
 
 func TestCountLimitedSpawnDoesNotOvershoot(t *testing.T) {
 	w, _, sink := (&proj{
-		scripts: map[string]string{"gun": "when update\n  if count(\"bullet\") < 5\n    spawn \"Bullet\" at 0, 0\n"},
+		scripts: map[string]string{"gun": "when update\n\tif count(\"bullet\") < 5\n\t\tspawn \"Bullet\" at 0, 0\n"},
 		specs: []spec{
 			{name: "gun", node: true, script: "gun"},
 			{name: "Bullet", w: 4, h: 4, tag: "bullet", template: true},
@@ -316,7 +316,7 @@ func TestButtonHeldAtLaunchIsNoClick(t *testing.T) {
 
 func TestSelfSpawningTemplateStopsCleanly(t *testing.T) {
 	w, _, sink := (&proj{
-		scripts: map[string]string{"r": "var x2 = spawn \"R\" at 0, 0\n", "g": "when start\n  spawn \"R\" at 0, 0\n"},
+		scripts: map[string]string{"r": "var x2 = spawn \"R\" at 0, 0\n", "g": "when start\n\tspawn \"R\" at 0, 0\n"},
 		specs: []spec{
 			{name: "g", node: true, script: "g"},
 			{name: "R", w: 4, h: 4, script: "r", template: true},
@@ -334,8 +334,8 @@ func TestSelfSpawningTemplateStopsCleanly(t *testing.T) {
 func TestSetVarOfNotYetStartedObject(t *testing.T) {
 	w, _, sink := (&proj{
 		scripts: map[string]string{
-			"a": "when start\n  Late.hp = 5\n  print \"read {Late.hp}\"\n",
-			"l": "var hp = 1\nwhen start\n  print \"late start {hp}\"\n",
+			"a": "when start\n\tLate.hp = 5\n\tprint \"read {Late.hp}\"\n",
+			"l": "var hp = 1\nwhen start\n\tprint \"late start {hp}\"\n",
 		},
 		specs: []spec{
 			{name: "A", node: true, script: "a"},
@@ -357,8 +357,8 @@ func TestSetVarOfNotYetStartedObject(t *testing.T) {
 func TestBrokenSharedFileIsReported(t *testing.T) {
 	w, _, sink := (&proj{
 		scripts: map[string]string{
-			"globals": "shared lives = 3\nwhen start\n  print nope_name_xyz\n",
-			"a":       "when start\n  print lives\n",
+			"globals": "shared lives = 3\nwhen start\n\tprint nope_name_xyz\n",
+			"a":       "when start\n\tprint lives\n",
 		},
 		specs: []spec{{name: "a", node: true, script: "a"}},
 	}).load(t)
@@ -369,9 +369,9 @@ func TestBrokenSharedFileIsReported(t *testing.T) {
 }
 
 func TestManyScriptsWarn(t *testing.T) {
-	scripts := map[string]string{"a": "when start\n  print 1\n"}
+	scripts := map[string]string{"a": "when start\n\tprint 1\n"}
 	for i := 0; i < maxScanScripts+3; i++ {
-		scripts[fmt.Sprintf("s%03d", i)] = "when start\n  print 1\n"
+		scripts[fmt.Sprintf("s%03d", i)] = "when start\n\tprint 1\n"
 	}
 	w, _, sink := (&proj{scripts: scripts, specs: []spec{{name: "a", node: true, script: "a"}}}).load(t)
 	steps(t, w, 1)
@@ -418,7 +418,7 @@ func TestNegativeSizeIsNoCollisionBox(t *testing.T) {
 
 func TestClickEdgesAreHalfOpen(t *testing.T) {
 	w, in, sink := (&proj{
-		scripts: map[string]string{"b": "when click\n  print \"hit\"\n"},
+		scripts: map[string]string{"b": "when click\n\tprint \"hit\"\n"},
 		specs:   []spec{{name: "b", x: 10, y: 10, w: 20, h: 20, script: "b"}},
 	}).load(t)
 	for _, c := range []struct {

@@ -9,7 +9,7 @@ import (
 
 func TestDrawListOrdersByLayerThenSceneOrder(t *testing.T) {
 	p := &proj{
-		scripts: map[string]string{"s": "when start\n  layer = 5\n"},
+		scripts: map[string]string{"s": "when start\n\tlayer = 5\n"},
 		specs: []spec{
 			{name: "a", w: 4, h: 4},
 			{name: "b", w: 4, h: 4, script: "s"}, // layer 5

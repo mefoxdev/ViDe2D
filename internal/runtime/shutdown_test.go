@@ -23,7 +23,7 @@ func TestGameCloseSavesAndSilences(t *testing.T) {
 	g := newGP(t)
 	rs := &recStore{MemStore: NewMemStore()}
 	g.store = rs
-	g.script("a", "when key a pressed\n  play music \"theme\"\n  remember \"k\" as 1\n")
+	g.script("a", "when key a pressed\n\tplay music \"theme\"\n\tremember \"k\" as 1\n")
 	g.wav("assets/theme.wav", 100)
 	g.scene("", 60, 320, 180, sprite("a", 0, 0, scr("a")))
 	sim := g.sim()
@@ -45,7 +45,7 @@ func TestGameCloseWritesTheSaveFile(t *testing.T) {
 	g := newGP(t)
 	saves := t.TempDir()
 	g.store = NewFileStore(saves, g.root, nil)
-	g.script("a", "when start\n  remember \"k\" as 7\n")
+	g.script("a", "when start\n\tremember \"k\" as 7\n")
 	g.scene("", 60, 320, 180, sprite("a", 0, 0, scr("a")))
 	sim := g.sim()
 	simSteps(t, sim, 2) // less than a second: nothing was saved by the timer
@@ -93,7 +93,7 @@ var _ ebiten.Game = (*Game)(nil)
 func TestMusicIsRecordedOnlyWhenTheDeviceStartedIt(t *testing.T) {
 	g := newGP(t)
 	g.audio.FailMusic = 1
-	g.script("a", "when key a pressed\n  play music \"theme\"\n")
+	g.script("a", "when key a pressed\n\tplay music \"theme\"\n")
 	g.wav("assets/theme.wav", 100)
 	g.scene("", 60, 320, 180, sprite("a", 0, 0, scr("a")))
 	sim := g.sim()

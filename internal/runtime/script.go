@@ -11,8 +11,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/vide2d/vide-studio/internal/projfs"
-	"github.com/vide2d/vide-studio/internal/scene"
+	"github.com/mefoxdev/vide-formats/projfs"
+	"github.com/mefoxdev/vide-formats/scene"
 	"github.com/vide2d/vide-studio/internal/tdsl"
 	"github.com/vide2d/vide-studio/internal/tdsl/vm"
 )
@@ -276,7 +276,7 @@ func (s *scriptRuntime) env(rel string) *tdsl.Env {
 		s.sharedOK = true
 		s.scanShared()
 	}
-	env := &tdsl.Env{Objects: s.objectNames(), Templates: s.templateNames(), SharedDeclared: map[string]string{}}
+	env := &tdsl.Env{Objects: s.objectNames(), Templates: s.templateNames(), ObjectDocs: s.w.objectDocNames(), Tags: s.tagNames(), UINodes: s.uiNodeNames(), TouchIsRule: s.triggerOnly(rel), SharedDeclared: map[string]string{}}
 	for name, files := range s.shared {
 		for _, f := range files {
 			if f != rel {
@@ -319,6 +319,54 @@ func (s *scriptRuntime) scanShared() {
 	}
 }
 
+// triggerOnly reports whether every node that uses script rel is a trigger
+// Body, so that «when touch» in it reads its text as a collision rule.
+func (s *scriptRuntime) triggerOnly(rel string) bool {
+	used := false
+	for _, n := range s.w.allNodes() {
+		if n.Script != rel {
+			continue
+		}
+		if n.Kind != scene.KindBody || n.Body == nil || !n.Body.Trigger {
+			return false
+		}
+		used = true
+	}
+	return used
+}
+
+// tagNames lists the script tags of every node the scene can contain, sorted.
+func (s *scriptRuntime) tagNames() []string {
+	set := map[string]bool{}
+	for _, n := range s.w.allNodes() {
+		if n.Tag != "" {
+			set[n.Tag] = true
+		}
+	}
+	out := make([]string, 0, len(set))
+	for t := range set {
+		out = append(out, t)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// uiNodeNames lists the names of the UI nodes of the project, sorted.
+func (s *scriptRuntime) uiNodeNames() []string {
+	set := map[string]bool{}
+	for _, n := range s.w.allNodes() {
+		if scene.IsUIKind(n.Kind) {
+			set[n.Name] = true
+		}
+	}
+	out := make([]string, 0, len(set))
+	for n := range set {
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out
+}
+
 // templateNames lists the names of the templates of the project, sorted.
 func (s *scriptRuntime) templateNames() []string {
 	reg := s.w.templateRegistry()
@@ -341,7 +389,7 @@ func (s *scriptRuntime) objectNames() []string {
 	seen := map[string]bool{}
 	names := []string{}
 	for _, n := range s.w.allNodes() {
-		if !seen[n.Name] && n.Kind != scene.KindChunk {
+		if !seen[n.Name] && n.Kind != scene.KindChunk && n.Kind != scene.KindCollider && !s.w.docRoots[n] {
 			seen[n.Name] = true
 			names = append(names, n.Name)
 		}
@@ -502,6 +550,14 @@ func (h *scriptHost) MoveBy(id vm.ObjID, dx, dy float64) error {
 	if err != nil {
 		return err
 	}
+	if e.ui != nil {
+		return h.uiMove(e, dx, dy, false)
+	}
+	if h.w.physicsMover(e) { // a script body is stopped by solid bodies
+		err := h.w.moveBody(e, dx, dy, false)
+		h.charge()
+		return err
+	}
 	// explicit conversions: no fused multiply-add
 	nx, ny := float64(e.X+dx), float64(e.Y+dy)
 	if err := checkCoord(nx, ny); err != nil {
@@ -518,6 +574,9 @@ func (h *scriptHost) MoveTo(id vm.ObjID, x, y float64) error {
 	e, err := h.entW(id)
 	if err != nil {
 		return err
+	}
+	if e.ui != nil {
+		return h.uiMove(e, x, y, true)
 	}
 	if err := checkCoord(x, y); err != nil {
 		return err
@@ -560,6 +619,11 @@ func (h *scriptHost) GetProp(id vm.ObjID, p vm.Prop) (vm.Value, error) {
 	if err != nil {
 		return vm.Value{}, err
 	}
+	if e.ui != nil {
+		if v, ok, err := h.getUIProp(e, p); ok {
+			return v, err
+		}
+	}
 	switch p {
 	case vm.PropX:
 		x, _ := e.LocalPos()
@@ -594,6 +658,12 @@ func (h *scriptHost) GetProp(id vm.ObjID, p vm.Prop) (vm.Value, error) {
 		return vm.Text(e.Text), nil
 	case vm.PropFontSize:
 		return vm.Num(float64(e.FontSize)), nil
+	case vm.PropOnFloor:
+		return vm.Bool(e.body != nil && e.body.onFloor), nil
+	case vm.PropOnWall:
+		return vm.Bool(e.body != nil && e.body.onWall), nil
+	case vm.PropOnCeiling:
+		return vm.Bool(e.body != nil && e.body.onCeiling), nil
 	}
 	return vm.Value{}, fmt.Errorf("unknown property %d", p)
 }
@@ -605,6 +675,11 @@ func (h *scriptHost) SetProp(id vm.ObjID, p vm.Prop, v vm.Value) error {
 	}
 	if v.K == vm.KNum {
 		if err := checkCoord(v.N); err != nil {
+			return err
+		}
+	}
+	if e.ui != nil {
+		if ok, err := h.setUIProp(e, p, v); ok {
 			return err
 		}
 	}
@@ -672,7 +747,7 @@ func (h *scriptHost) setImage(e *Entity, name string) error {
 	}
 	if _, err := h.w.src.SafeFile(rel); err != nil {
 		return &vm.HostError{Code: "TD304", Message: "Не нашёл картинку «" + name + "» в проекте.",
-			Hint: "Пишите имя файла из папки assets, например \"hero.png\"."}
+			Hint: "Пишите имя файла из папки assets, например \"hero.png\" или \"hero.vimg\" (из .vimg в игре берётся только кадр 0)."}
 	}
 	e.Texture = rel
 	return nil

@@ -7,7 +7,7 @@ import (
 
 func TestRunOfflineScalesPerSecondInUpdateOnly(t *testing.T) {
 	h := newHost(60)
-	e, in := setup(t, "var s = 0\nwhen update\n  move right by 60 per second\nwhen every 1 seconds\n  s += 10 per second\n", h)
+	e, in := setup(t, "var s = 0\nwhen update\n\tmove right by 60 per second\nwhen every 1 seconds\n\ts += 10 per second\n", h)
 	e.BeginFrame()
 	in.RunPhase(PhaseInit)
 	if errs := in.RunOffline(OfflineTick{Steps: 120, CanWrite: func(ObjID) bool { return true }}); len(errs) != 0 {
@@ -26,7 +26,7 @@ func TestRunOfflineScalesPerSecondInUpdateOnly(t *testing.T) {
 
 func TestRunOfflineTimersKeepPhaseAndAreCapped(t *testing.T) {
 	h := newHost(60)
-	e, in := setup(t, "var n = 0\nwhen every 1 seconds\n  n += 1\n", h)
+	e, in := setup(t, "var n = 0\nwhen every 1 seconds\n\tn += 1\n", h)
 	e.BeginFrame()
 	in.RunPhase(PhaseInit)
 	in.RunOffline(OfflineTick{Steps: 30}) // half a period: nothing yet
@@ -48,7 +48,7 @@ func TestRunOfflineRefusesWritingOtherObjectsVariables(t *testing.T) {
 	e := NewEngine(h)
 	other := e.NewInstance(compile(t, "var v = 1\n"), 2)
 	other.Initialize()
-	src := "var o = nothing\nwhen every 1 seconds\n  o.v = 5\n"
+	src := "var o = nothing\nwhen every 1 seconds\n\to.v = 5\n"
 	in2 := e.NewInstance(compile(t, src), 3)
 	e.BeginFrame()
 	in2.RunPhase(PhaseInit)
@@ -85,7 +85,7 @@ func TestSnapshotOfWaitingRunsIsBounded(t *testing.T) {
 	h := newHost(60)
 	e := NewEngine(h)
 	e.Limits.SnapshotTasks = 2
-	p := compile(t, "when start\n  wait 5 seconds\n")
+	p := compile(t, "when start\n\twait 5 seconds\n")
 	var states []*InstanceState
 	dropped := 0
 	for id := ObjID(1); id <= 4; id++ {
@@ -108,7 +108,7 @@ func TestSnapshotOfWaitingRunsIsBounded(t *testing.T) {
 	}
 	// a snapshot with a huge list in a waiting run does not fit the item budget
 	e.Limits.SnapshotItems = 100
-	in2 := e.NewInstance(compile(t, "when start\n  var big = []\n  repeat 500 times\n    add 1 to big\n  wait 5 seconds\n"), 10)
+	in2 := e.NewInstance(compile(t, "when start\n\tvar big = []\n\trepeat 500 times\n\t\tadd 1 to big\n\twait 5 seconds\n"), 10)
 	e.BeginFrame()
 	in2.RunPhase(PhaseInit)
 	in2.RunPhase(PhaseStart)

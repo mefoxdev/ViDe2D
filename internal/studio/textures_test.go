@@ -4,7 +4,7 @@ import (
 	"image"
 	"testing"
 
-	"github.com/vide2d/vide-studio/internal/scene"
+	"github.com/mefoxdev/vide-formats/scene"
 )
 
 func TestFitRect(t *testing.T) {

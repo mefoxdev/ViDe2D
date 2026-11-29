@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	"math"
 	"os"
 	"sort"
+	"strings"
 	"unicode"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -14,8 +14,8 @@ import (
 
 	"github.com/vide2d/vide-studio/internal/clip"
 	"github.com/vide2d/vide-studio/internal/codeedit"
-	"github.com/vide2d/vide-studio/internal/projfs"
-	"github.com/vide2d/vide-studio/internal/scene"
+	"github.com/mefoxdev/vide-formats/projfs"
+	"github.com/mefoxdev/vide-formats/scene"
 	"github.com/vide2d/vide-studio/internal/tdsl"
 	"github.com/vide2d/vide-studio/internal/ui"
 )
@@ -49,6 +49,7 @@ type code struct {
 	diagVer int
 	env     *tdsl.Env
 	cenv    *tdsl.CompleteEnv
+	envSig  uint64 // envSignature when env was built
 
 	popup struct {
 		items []tdsl.Completion
@@ -126,9 +127,14 @@ func (s *Studio) saveCode() {
 func (s *Studio) refreshCodeEnv() {
 	c := &s.code
 	s.refreshProject()
+	s.projTags.ok = false // the vocabulary is rebuilt with the environment
+	c.envSig = s.envSignature()
 	env := &tdsl.Env{Objects: []string{}, Templates: []string{}, SharedDeclared: map[string]string{}}
 	tags := map[string]bool{}
 	s.scene.Root.Walk(func(n *scene.Node, _ int) {
+		if n.Kind == scene.KindCollider {
+			return // a collider is data of its body, not an object of the scene
+		}
 		env.Objects = append(env.Objects, n.Name)
 		if n.Tag != "" {
 			tags[n.Tag] = true
@@ -137,10 +143,16 @@ func (s *Studio) refreshCodeEnv() {
 			env.Templates = append(env.Templates, n.Name)
 		}
 	})
+	objs, ptags := s.ruleVocabulary()
+	for _, t := range ptags { // tags of the whole project, not only of this document
+		tags[t] = true
+	}
 	for t := range tags {
 		env.Tags = append(env.Tags, t)
 	}
 	sort.Strings(env.Tags)
+	env.ObjectDocs = objs
+	env.TouchIsRule = s.triggerOnlyScript(c.rel)
 	env.Scripts = s.resourceNames(true, projfs.KindCode)
 	env.Assets = s.resourceNames(true, projfs.KindImage, projfs.KindSound)
 	env.Scenes = s.sceneNames()
@@ -164,7 +176,7 @@ func (s *Studio) refreshCodeEnv() {
 	}
 	c.env = env
 	c.cenv = &tdsl.CompleteEnv{
-		Objects: env.Objects, Tags: env.Tags,
+		Objects: env.Objects, Tags: env.Tags, ObjectDocs: objs,
 		Assets:  s.resourceNames(false, projfs.KindImage, projfs.KindSound),
 		Scripts: s.resourceNames(false, projfs.KindCode),
 		Scenes:  env.Scenes,
@@ -213,8 +225,7 @@ func (s *Studio) codePosAt(l codeLayout, x, y int) (line, col int) {
 		line = -1
 	}
 	line = min(max(line, 0), c.buf.Lines()-1)
-	col = int(math.Round(float64(x-s.codeTextX(l)) / s.ui.MonoAdv))
-	col = min(max(col, 0), c.buf.LineLen(line))
+	col = codeedit.ColAtVisual([]rune(c.buf.Line(line)), float64(x-s.codeTextX(l))/s.ui.MonoAdv)
 	return
 }
 
@@ -240,7 +251,15 @@ func (s *Studio) codePanel(r image.Rectangle) {
 	u.Text(image.Rect(l.bar.Min.X+10, l.bar.Min.Y, l.bar.Max.X-200, l.bar.Max.Y), name, u.Theme.Text)
 	status, scol := "no problems", color.RGBA{0x5c, 0xc9, 0x6b, 0xff}
 	if n := len(c.diag); n > 0 {
-		status, scol = fmt.Sprintf("%d problem(s)", n), color.RGBA{0xff, 0x6b, 0x6b, 0xff}
+		errs, warns := diagCounts(c.diag)
+		switch {
+		case errs > 0 && warns > 0:
+			status, scol = fmt.Sprintf("%d problem(s), %d warning(s)", errs, warns), color.RGBA{0xff, 0x6b, 0x6b, 0xff}
+		case errs > 0:
+			status, scol = fmt.Sprintf("%d problem(s)", errs), color.RGBA{0xff, 0x6b, 0x6b, 0xff}
+		default:
+			status, scol = fmt.Sprintf("%d warning(s)", warns), warnYellow
+		}
 	}
 	u.Text(image.Rect(l.bar.Max.X-300, l.bar.Min.Y, l.bar.Max.X-86, l.bar.Max.Y), status, scol)
 	if u.Button(image.Rect(l.bar.Max.X-76, l.bar.Min.Y+3, l.bar.Max.X-6, l.bar.Max.Y-3), "Save", c.dirty() && !c.readonly) {
@@ -265,6 +284,12 @@ func (s *Studio) codePanel(r image.Rectangle) {
 	}
 	u.External = c.focus
 
+	// the scene changed in a way the checker cares about (a trigger flag, a tag,
+	// a name): rebuild what it knows and check again
+	if c.frame%diagDelay == 0 && s.envSignature() != c.envSig {
+		s.refreshCodeEnv()
+		s.runDiag()
+	}
 	// diagnostics (debounced)
 	if c.buf.Version() != c.diagVer && c.frame%diagDelay == 0 {
 		s.runDiag()
@@ -286,7 +311,11 @@ func (s *Studio) codePanel(r image.Rectangle) {
 		if e.Hint != "" {
 			msg += "  — " + e.Hint
 		}
-		u.Text(image.Rect(row.Min.X+10, row.Min.Y, row.Max.X, row.Max.Y), u.FitText(msg, float64(row.Dx()-20)), color.RGBA{0xff, 0x9a, 0x9a, 0xff})
+		rowCol := color.RGBA{0xff, 0x9a, 0x9a, 0xff}
+		if e.Warning {
+			msg, rowCol = "warning  "+msg, warnYellowSoft
+		}
+		u.Text(image.Rect(row.Min.X+10, row.Min.Y, row.Max.X, row.Max.Y), u.FitText(msg, float64(row.Dx()-20)), rowCol)
 	}
 	if l.rows > 0 {
 		u.Fill(image.Rect(l.problems.Min.X, l.problems.Min.Y, l.problems.Max.X, l.problems.Min.Y+1), u.Theme.Border)
@@ -303,7 +332,7 @@ func (s *Studio) codePanel(r image.Rectangle) {
 		if bottom > c.scrollY+viewH {
 			c.scrollY = bottom - viewH
 		}
-		cx := int(float64(cur.Col) * u.MonoAdv)
+		cx := int(float64(codeedit.VisualCol([]rune(c.buf.Line(cur.Line)), cur.Col)) * u.MonoAdv)
 		if cx < c.scrollX {
 			c.scrollX = max(cx-20, 0)
 		}
@@ -609,12 +638,12 @@ func (s *Studio) drawCode(l codeLayout) {
 					to = selEnd.Col
 				}
 				if to > from {
-					ui.FillRect(txt, image.Rect(originX+int(float64(from)*adv), y, originX+int(float64(to)*adv), y+codeLineH), color.RGBA{0x2f, 0x4a, 0x6e, 0xff})
+					ui.FillRect(txt, image.Rect(originX+int(float64(codeedit.VisualCol(ln.text, from))*adv), y, originX+int(float64(codeedit.VisualCol(ln.text, to))*adv), y+codeLineH), color.RGBA{0x2f, 0x4a, 0x6e, 0xff})
 				}
 			}
 			for _, sp := range ln.spans {
 				col := kindColors[sp.Kind]
-				u.DrawMono(txt, string(ln.text[sp.Start:sp.End]), float64(originX)+float64(sp.Start)*adv, float64(y+2), col)
+				u.DrawMono(txt, strings.ReplaceAll(string(ln.text[sp.Start:sp.End]), "\t", "  "), float64(originX)+float64(codeedit.VisualCol(ln.text, sp.Start))*adv, float64(y+2), col)
 			}
 			numCol := t.TextDim
 			if errLines[ln.n] {
@@ -628,13 +657,14 @@ func (s *Studio) drawCode(l codeLayout) {
 				continue
 			}
 			y := l.text.Min.Y + (e.Line-1)*codeLineH - scrollY + codeLineH - 3
-			x1 := originX + int(float64(e.Col-1)*adv)
-			x2 := originX + int(float64(max(e.EndCol, e.Col+1)-1)*adv)
-			ui.FillRect(txt, image.Rect(x1, y, x2, y+2), color.RGBA{0xff, 0x6b, 0x6b, 0xff})
+			lt := []rune(b.Line(e.Line - 1))
+			x1 := originX + int(float64(codeedit.VisualCol(lt, e.Col-1))*adv)
+			x2 := originX + int(float64(codeedit.VisualCol(lt, max(e.EndCol, e.Col+1)-1))*adv)
+			ui.FillRect(txt, image.Rect(x1, y, x2, y+2), diagColor(e))
 		}
 		if blink && cur.Line >= first && cur.Line <= last {
 			y := l.text.Min.Y + cur.Line*codeLineH - scrollY
-			x := originX + int(float64(cur.Col)*adv)
+			x := originX + int(float64(codeedit.VisualCol([]rune(b.Line(cur.Line)), cur.Col))*adv)
 			ui.FillRect(txt, image.Rect(x, y+1, x+2, y+codeLineH-1), t.Text)
 		}
 		if len(pop) > 0 && cur.Line >= first && cur.Line <= last {
@@ -643,7 +673,7 @@ func (s *Studio) drawCode(l codeLayout) {
 				w = max(w, len([]rune(p.Label))+len([]rune(p.Detail))+4)
 			}
 			pw := min(int(float64(w)*adv)+16, l.text.Dx()-8)
-			x := min(originX+int(float64(cur.Col)*adv), l.text.Max.X-pw-4)
+			x := min(originX+int(float64(codeedit.VisualCol([]rune(b.Line(cur.Line)), cur.Col))*adv), l.text.Max.X-pw-4)
 			y := l.text.Min.Y + (cur.Line+1)*codeLineH - scrollY + 2
 			ph := len(pop) * codeLineH
 			if y+ph > l.text.Max.Y {

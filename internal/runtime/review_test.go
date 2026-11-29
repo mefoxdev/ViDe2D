@@ -42,8 +42,8 @@ func TestChunkReloadKeepsScriptStateAndDestroyedObjects(t *testing.T) {
 		{0, 0}: sprite("coin", 10, 10, scr("coin")) + "," + sprite("pickup", 50, 10, scr("pickup")) + "," + sprite("plain", 90, 10, ""),
 		{5, 0}: sprite("far", 0, 0, ""),
 	}, map[string]string{
-		"coin":   "var n = 0\nvar items = [1]\nwhen start\n  y += 100\nwhen update\n  n += 1\n  x += 1\n  add n to items\n",
-		"pickup": "when key space pressed\n  destroy\n",
+		"coin":   "var n = 0\nvar items = [1]\nwhen start\n\ty += 100\nwhen update\n\tn += 1\n\tx += 1\n\tadd n to items\n",
+		"pickup": "when key space pressed\n\tdestroy\n",
 	})
 	coin := find(w, "coin")
 	id := coin.ID
@@ -127,7 +127,7 @@ func TestScriptNamesDoNotDependOnLoadedChunks(t *testing.T) {
 	w, _, sink, _ := chunkScripted(t, map[ChunkKey]string{
 		{0, 0}: sprite("g00", 0, 0, scr("peek")),
 		{0, 3}: sprite("g03", 0, 0, ""), // far away, not loaded
-	}, map[string]string{"peek": "when start\n  print g03.x\n"})
+	}, map[string]string{"peek": "when start\n\tprint g03.x\n"})
 	if w.ChunkLoaded(0, 3) {
 		t.Fatal("test needs chunk (0,3) unloaded")
 	}
@@ -157,8 +157,8 @@ func groupWorld(t *testing.T, scripts map[string]string) (*World, *InputState, *
 
 func TestGroupCoordinatesAreRelativeToTheParent(t *testing.T) {
 	w, in, sink := groupWorld(t, map[string]string{
-		"kid": "when start\n  print \"{x},{y}\"\n  x = 20\nwhen key a pressed\n  move to 1, 2\nwhen key b pressed\n  move right by 3\n",
-		"grp": "when key space pressed\n  x += 5\nwhen key d pressed\n  destroy\n",
+		"kid": "when start\n\tprint \"{x},{y}\"\n\tx = 20\nwhen key a pressed\n\tmove to 1, 2\nwhen key b pressed\n\tmove right by 3\n",
+		"grp": "when key space pressed\n\tx += 5\nwhen key d pressed\n\tdestroy\n",
 	})
 	kid, grp, deep := find(w, "kid"), find(w, "grp"), find(w, "deep")
 	steps(t, w, 1)
@@ -224,12 +224,12 @@ func TestMoveToAndAssignmentBehaveTheSame(t *testing.T) {
 }
 
 func scriptWorldPrev(t *testing.T) (*World, *InputState, *logSink, int) {
-	w, in, sink := scriptWorld(t, 60, map[string]string{"a": "when start\n  x = 7\nwhen key space pressed\n  move to 50, 0\nwhen key a pressed\n  x = 90\n"}, []string{"a"})
+	w, in, sink := scriptWorld(t, 60, map[string]string{"a": "when start\n\tx = 7\nwhen key space pressed\n\tmove to 50, 0\nwhen key a pressed\n\tx = 90\n"}, []string{"a"})
 	return w, in, sink, 0
 }
 
 func TestNonFiniteAndHugeValuesAreRejectedByTheHost(t *testing.T) {
-	w, _, sink := scriptWorld(t, 60, map[string]string{"a": "var v = 10\nwhen start\n  repeat 400 times\n    v *= 10\n  x = v\n  move right by v\n  move to v, v\n  width = v - v\n  y = 3000000000\n"}, []string{"a"})
+	w, _, sink := scriptWorld(t, 60, map[string]string{"a": "var v = 10\nwhen start\n\trepeat 400 times\n\t\tv *= 10\n\tx = v\n\tmove right by v\n\tmove to v, v\n\twidth = v - v\n\ty = 3000000000\n"}, []string{"a"})
 	steps(t, w, 1)
 	a := find(w, "a")
 	if a.X != 0 || a.Y != 0 || a.W != 16 || sink.count("TD205") < 1 {
@@ -270,7 +270,7 @@ func TestLogIsSanitized(t *testing.T) {
 }
 
 func TestEscapeReachesScriptsAndDoesNotQuit(t *testing.T) {
-	w, in, sink := scriptWorld(t, 60, map[string]string{"a": "when key escape pressed\n  x += 1\n"}, []string{"a"})
+	w, in, sink := scriptWorld(t, 60, map[string]string{"a": "when key escape pressed\n\tx += 1\n"}, []string{"a"})
 	in.Press("escape")
 	steps(t, w, 1)
 	if find(w, "a").X != 1 || sink.count("клавишу") != 0 {
@@ -291,7 +291,7 @@ func TestEscapeReachesScriptsAndDoesNotQuit(t *testing.T) {
 func TestSeedZeroIsAnExplicitSeed(t *testing.T) {
 	run := func(seed uint64) string {
 		root := t.TempDir()
-		write(t, root, "scripts/a.tdsl", "when start\n  print random(1, 1000000)\n")
+		write(t, root, "scripts/a.tdsl", "when start\n\tprint random(1, 1000000)\n")
 		write(t, root, "project.vide.json", doc("scene", "", sprite("a", 0, 0, scr("a"))))
 		sink := &logSink{}
 		w, _, err := Load(filepath.Join(root, "project.vide.json"), root, Options{Scripts: true, Log: sink.log, Seed: seed})

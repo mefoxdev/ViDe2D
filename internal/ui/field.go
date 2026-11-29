@@ -14,6 +14,9 @@ const fieldPad = 6
 // Focused reports whether a text field currently captures the keyboard.
 func (c *Context) Focused() bool { return c.focus != "" || c.External }
 
+// FocusedField returns the id of the focused text field, or "".
+func (c *Context) FocusedField() string { return c.focus }
+
 // FocusField gives keyboard focus to the text field with the given id on the
 // next frame, starting with value in its edit buffer.
 func (c *Context) FocusField(id, value string) { c.nextFocus, c.nextBuf = id, value }
@@ -137,4 +140,15 @@ func (c *Context) caretAt(r image.Rectangle, mx int) int {
 		}
 	}
 	return best
+}
+
+// FieldBuffer returns the text being edited in the focused field id as it is
+// right now (before it is committed), and whether that field has the focus.
+// Call it before Field in the same frame: a click elsewhere commits and
+// unfocuses the field inside Field.
+func (c *Context) FieldBuffer(id string) (string, bool) {
+	if c.focus != id {
+		return "", false
+	}
+	return string(c.buf), true
 }

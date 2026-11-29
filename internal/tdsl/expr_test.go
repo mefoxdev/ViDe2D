@@ -5,7 +5,7 @@ import "testing"
 // parseExprSrc разбирает выражение внутри «print» и возвращает его печать.
 func parseExprSrc(t *testing.T, expr string) (string, []*Error) {
 	t.Helper()
-	script, errs := Parse("when start\n  print " + expr + "\n")
+	script, errs := Parse("when start\n\tprint " + expr + "\n")
 	if len(errs) > 0 {
 		return "", errs
 	}
@@ -79,15 +79,15 @@ func TestComparisonChainForbidden(t *testing.T) {
 
 func TestInterpolationErrors(t *testing.T) {
 	// позиция ошибки внутри вставки указывает на столбец во всей строке
-	_, errs := Parse("when start\n  print \"ab {x +} cd\"\n")
-	if len(errs) != 1 || errs[0].Line != 2 || errs[0].Col != 17 {
+	_, errs := Parse("when start\n\tprint \"ab {x +} cd\"\n")
+	if len(errs) != 1 || errs[0].Line != 2 || errs[0].Col != 16 {
 		t.Errorf("получено %v", errs)
 	}
-	_, errs = Parse("when start\n  print \"ab {} cd\"\n")
+	_, errs = Parse("when start\n\tprint \"ab {} cd\"\n")
 	if len(errs) != 1 || errs[0].Code != "TD005" {
 		t.Errorf("пустая вставка: %v", errs)
 	}
-	_, errs = Parse("when start\n  print \"ab {x\"\n")
+	_, errs = Parse("when start\n\tprint \"ab {x\"\n")
 	if len(errs) == 0 {
 		t.Error("незакрытая вставка должна давать ошибку")
 	}

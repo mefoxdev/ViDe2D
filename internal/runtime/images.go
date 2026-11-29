@@ -3,12 +3,17 @@ package runtime
 import (
 	"image"
 
-	"github.com/vide2d/vide-studio/internal/assets"
+	"github.com/mefoxdev/vide-formats/assets"
 )
 
-// Images decodes project PNG files on demand and remembers the result,
+// Images decodes project PNG and .vimg files on demand and remembers the result,
 // including failures, so a broken file is read once. Headless: the renderer
 // turns the decoded images into GPU textures.
+//
+// A .vimg is decoded by assets.Decode as its flattened frame 0. Animation
+// playback (frames, durations, named animations) is not part of the runtime
+// yet; it plugs in here: Get would return the sheet (vimg.Doc.Sheet) and the
+// renderer/TDSL would pick the frame with vimg.Doc.AnimFrame. See docs/vimg.md.
 type Images struct {
 	src    *Source
 	cache  map[string]image.Image

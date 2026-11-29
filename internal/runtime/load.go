@@ -3,7 +3,7 @@ package runtime
 import (
 	"fmt"
 
-	"github.com/vide2d/vide-studio/internal/projfs"
+	"github.com/mefoxdev/vide-formats/projfs"
 )
 
 // ProjectFile is the name of a project's main scene file.

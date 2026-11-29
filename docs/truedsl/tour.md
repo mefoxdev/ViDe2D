@@ -11,16 +11,16 @@
 ```
 # Это комментарий — компьютер его пропускает
 when start
-  print "Привет, мир!"
+	print "Привет, мир!"
 ```
 
 **Читаем вслух:** «Когда игра началась — напечатай „Привет, мир!“».
 
 - `when start` — **событие**: «когда это случится». `start` — «объект появился в игре».
-- Строки под `when` сдвинуты на **два пробела** — это то, что делается *в ответ*.
+- Строки под `when` сдвинуты на **один Tab** — это то, что делается *в ответ*.
 - `print` выводит текст в консоль студии.
 
-> Запомните: **отступ = «это внутри»**. Два пробела, не больше и не меньше.
+> Запомните: **отступ = «это внутри»**. Один Tab на уровень, не больше и не меньше (клавиша Tab в редакторе сделает это за вас).
 
 ---
 
@@ -28,10 +28,10 @@ when start
 
 ```
 when key right held
-  move right by 60 per second
+	move right by 60 per second
 
 when key left held
-  move left by 60 per second
+	move left by 60 per second
 ```
 
 **Читаем вслух:** «Пока зажата клавиша вправо — двигайся вправо на 60 в секунду. Пока зажата влево — двигайся влево на 60 в секунду».
@@ -44,7 +44,7 @@ when key left held
 
 ```
 when key space pressed
-  play sound "jump.wav"
+	play sound "jump.wav"
 ```
 
 ---
@@ -58,11 +58,11 @@ var speed = 60
 var lives = 3
 
 when key right held
-  move right by speed per second
+	move right by speed per second
 
 when touch "enemy"
-  lives -= 1
-  print "Осталось жизней: {lives}"
+	lives -= 1
+	print "Осталось жизней: {lives}"
 ```
 
 **Читаем вслух:** «Есть коробочка speed, в ней 60. Есть коробочка lives, в ней 3. Когда касаюсь врага — убавь lives на 1 и напечатай, сколько жизней осталось».
@@ -78,13 +78,13 @@ when touch "enemy"
 
 ```
 when touch "enemy"
-  lives -= 1
-  if lives is 0
-    print "Игра окончена"
-  else if lives is 1
-    print "Последняя жизнь!"
-  else
-    print "Ничего, продолжаем"
+	lives -= 1
+	if lives is 0
+		print "Игра окончена"
+	else if lives is 1
+		print "Последняя жизнь!"
+	else
+		print "Ничего, продолжаем"
 ```
 
 **Читаем вслух:** «Если жизней ноль — пиши „Игра окончена“. Иначе, если одна — „Последняя жизнь!“. Иначе — „Ничего, продолжаем“».
@@ -95,7 +95,7 @@ when touch "enemy"
 
 ```
 if lives > 0 and key space is held
-  print "Прыгаю!"
+	print "Прыгаю!"
 ```
 
 - `key space is held` — «клавиша пробел сейчас зажата».
@@ -107,18 +107,18 @@ if lives > 0 and key space is held
 
 ```
 repeat 3 times
-  print "Раз!"
+	print "Раз!"
 
 for each i in 1 to 5
-  print "Номер {i}"
+	print "Номер {i}"
 
 var coins = ["золото", "серебро", "медь"]
 for each coin in coins
-  print coin
+	print coin
 
 var n = 1
 while n < 100
-  n *= 2
+	n *= 2
 ```
 
 **Читаем вслух:** «Повтори три раза: напечатай „Раз!“. Для каждого числа i от 1 до 5 напечатай номер. Для каждой монеты из списка — напечатай её. Пока n меньше ста — удваивай n».
@@ -145,8 +145,8 @@ when every 2 seconds             # повторяется каждые 2 сек�
 
 ```
 when touch "coin"
-  destroy other
-  play sound "coin.wav"
+	destroy other
+	play sound "coin.wav"
 ```
 
 **Читаем вслух:** «Когда коснулся монеты — удали эту монету и проиграй звук».
@@ -158,15 +158,15 @@ when touch "coin"
 ```
 # в скрипте героя
 when touch "coin"
-  destroy other
-  send "coin collected"
+	destroy other
+	send "coin collected"
 
 # в скрипте счётчика
 shared coins = 0
 
 when message "coin collected"
-  coins += 1
-  text = "Монет: {coins}"
+	coins += 1
+	text = "Монет: {coins}"
 ```
 
 Герой не знает про счётчик, счётчик — про героя. Они общаются через сообщение. Это упрощает любую игру.
@@ -177,9 +177,9 @@ when message "coin collected"
 
 ```
 when click
-  hide
-  wait 2 seconds
-  show
+	hide
+	wait 2 seconds
+	show
 ```
 
 **Читаем вслух:** «Когда кликнули — спрячься, подожди две секунды, покажись снова».
@@ -196,11 +196,11 @@ when click
 
 ```
 to heal(amount)
-  lives = min(lives + amount, 3)
-  print "Жизней: {lives}"
+	lives = min(lives + amount, 3)
+	print "Жизней: {lives}"
 
 when key h pressed
-  heal(1)
+	heal(1)
 ```
 
 **Читаем вслух:** «Научу команду heal: она принимает количество, прибавляет столько жизней, но не больше трёх. Когда нажали H — вылечи на один».

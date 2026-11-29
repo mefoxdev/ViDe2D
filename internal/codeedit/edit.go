@@ -32,14 +32,6 @@ func opensBlock(line []rune) bool {
 	return len(f) > 0 && blockKeywords[f[0]]
 }
 
-func spaces(n int) []rune {
-	out := make([]rune, n)
-	for i := range out {
-		out[i] = ' '
-	}
-	return out
-}
-
 func isBlank(l []rune) bool {
 	for _, r := range l {
 		if !unicode.IsSpace(r) {
@@ -172,23 +164,23 @@ func (b *Buffer) Enter() {
 	b.begin("enter")
 	b.deleteSel()
 	line := b.lines[b.cur.Line]
-	ind := min(leadingSpaces(line), b.cur.Col)
+	ind := min(leadingIndent(line), b.cur.Col)
+	prefix := append([]rune(nil), line[:ind]...) // отступ копируется как есть: табы остаются табами
 	if ind > 0 && ind == b.cur.Col {
-		// Слева от курсора только пробелы: убираем их, отступ уйдёт в новую строку.
+		// Слева от курсора только отступ: убираем его, он уйдёт в новую строку.
 		b.apply(Pos{b.cur.Line, 0}, b.cur, nil)
 		b.cur.Col = 0
 		line = b.lines[b.cur.Line]
 	}
 	if opensBlock(line[:b.cur.Col]) {
-		ind += IndentWidth
+		prefix = append(prefix, '\t')
 	}
-	b.insertRunes(append([]rune{'\n'}, spaces(ind)...))
+	b.insertRunes(append([]rune{'\n'}, prefix...))
 	b.end()
 }
 
 // Backspace удаляет выделение либо символ слева; в начале строки склеивает
-// её с предыдущей; внутри пробельного отступа стирает сразу до предыдущей
-// колонки, кратной 2.
+// её с предыдущей; таб стирается целиком (один уровень отступа).
 func (b *Buffer) Backspace() {
 	b.ensure()
 	b.begin("back")
@@ -205,9 +197,6 @@ func (b *Buffer) Backspace() {
 	default:
 		c := b.cur.Col
 		t := c - 1
-		if leadingSpaces(b.lines[b.cur.Line]) >= c {
-			t = (c - 1) / IndentWidth * IndentWidth
-		}
 		b.apply(Pos{b.cur.Line, t}, b.cur, nil)
 		b.cur.Col = t
 	}
@@ -305,43 +294,42 @@ func shiftDel(p *Pos, line, at, n int) {
 	}
 }
 
-// Tab: без выделения (или с выделением в пределах одной строки) вставляет
-// пробелы до ближайшей колонки, кратной 2, заменяя выделение; при выделении
-// нескольких строк увеличивает отступ всех этих (непустых) строк на 2.
+// Tab: без выделения (или с выделением в пределах одной строки) вставляет один
+// символ табуляции (один уровень отступа), заменяя выделение. При выделении нескольких строк
+// увеличивает отступ всех этих (непустых) строк на один уровень.
 func (b *Buffer) Tab() {
 	b.ensure()
 	b.begin("tab")
 	b.noMerge()
+	unit := []rune{'\t'}
 	if s, e, ok := b.selRange(); ok && s.Line != e.Line {
 		first, last := b.lineRange()
 		for l := first; l <= last; l++ {
-			if len(b.lines[l]) == 0 || !b.room(l, IndentWidth) {
+			if len(b.lines[l]) == 0 || !b.room(l, len(unit)) {
 				continue
 			}
-			b.apply(Pos{l, 0}, Pos{l, 0}, spaces(IndentWidth))
-			shiftIns(&b.cur, l, 0, IndentWidth, false)
-			shiftIns(&b.anchor, l, 0, IndentWidth, false)
+			b.apply(Pos{l, 0}, Pos{l, 0}, unit)
+			shiftIns(&b.cur, l, 0, 1, false)
+			shiftIns(&b.anchor, l, 0, 1, false)
 		}
 	} else {
-		start := b.cur
-		if ok {
-			start = s
-		}
-		n := IndentWidth - start.Col%IndentWidth
-		b.insertRunes(spaces(n))
+		b.insertRunes(unit)
 	}
 	b.end()
 }
 
-// ShiftTab убирает до 2 пробелов отступа у строки курсора или у всех
-// строк выделения.
+// ShiftTab убирает один уровень отступа (один таб) у строки
+// курсора или у всех строк выделения.
 func (b *Buffer) ShiftTab() {
 	b.ensure()
 	b.begin("untab")
 	b.noMerge()
 	first, last := b.lineRange()
 	for l := first; l <= last; l++ {
-		n := min(IndentWidth, leadingSpaces(b.lines[l]))
+		n := 0
+		if ln := b.lines[l]; len(ln) > 0 && ln[0] == '\t' {
+			n = 1
+		}
 		if n == 0 {
 			continue
 		}
@@ -449,7 +437,7 @@ func (b *Buffer) ToggleComment() {
 			continue
 		}
 		nonblank++
-		ind := leadingSpaces(ln)
+		ind := leadingIndent(ln)
 		if minInd < 0 || ind < minInd {
 			minInd = ind
 		}
@@ -464,7 +452,7 @@ func (b *Buffer) ToggleComment() {
 			if isBlank(ln) {
 				continue
 			}
-			ind := leadingSpaces(ln)
+			ind := leadingIndent(ln)
 			n := 1
 			if ind+1 < len(ln) && ln[ind+1] == ' ' {
 				n = 2

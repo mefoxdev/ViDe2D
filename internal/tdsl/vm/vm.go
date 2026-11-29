@@ -566,6 +566,10 @@ func (in *Instance) RunPhase(ph Phase) (errs []*Error) {
 				if in.eng.Host.Clicked(in.self) {
 					add(in.fire(i))
 				}
+			case tdsl.EventUI:
+				if uh, ok := in.eng.Host.(UIHost); ok && uh.UIEvent(in.self, hs[i].UIName) {
+					add(in.fire(i))
+				}
 			}
 		}
 	case PhaseUpdate:
@@ -583,7 +587,7 @@ func (in *Instance) RunPhase(ph Phase) (errs []*Error) {
 		}
 	case PhaseTouches:
 		for i := range hs {
-			if hs[i].Supported && (hs[i].Event == tdsl.EventTouch || hs[i].Event == tdsl.EventStopTouching) {
+			if hs[i].Supported && (hs[i].Event == tdsl.EventTouch || hs[i].Event == tdsl.EventStopTouching || hs[i].Event == tdsl.EventCollide) {
 				errs = append(errs, in.runTouch(i)...)
 			}
 		}
@@ -622,10 +626,15 @@ func (in *Instance) runTouch(i int) (errs []*Error) {
 		return []*Error{err}
 	}
 	var tgt Target
+	collide := h.Event == tdsl.EventCollide
 	switch tv.K {
 	case KText:
 		tgt.Tag = tv.S
 	case KObj:
+		if collide {
+			t := &Task{in: in, desc: h.Desc}
+			return []*Error{t.errAt(h.fn.Spans[0], CodeWrongType, "После «collide»: ожидается правило в кавычках (например \"coin\" или \"all.enemy\"), а тут объект.", "")}
+		}
 		tgt.Obj, tgt.HasObj = tv.Obj(), true
 	case KNothing:
 	default:
@@ -635,7 +644,14 @@ func (in *Instance) runTouch(i int) (errs []*Error) {
 	var cur []ObjID
 	e.frameLeft--
 	if tv.K != KNothing {
-		ids, work, herr := e.Host.Overlapping(in.self, tgt, in.touchB[:0])
+		var ids []ObjID
+		var work int
+		var herr error
+		if collide {
+			ids, work, herr = e.Host.Colliding(in.self, tgt.Tag, in.touchB[:0])
+		} else {
+			ids, work, herr = e.Host.Overlapping(in.self, tgt, in.touchB[:0])
+		}
 		e.frameLeft -= work >> 2
 		if herr != nil {
 			t := &Task{in: in, desc: h.Desc}
@@ -648,7 +664,7 @@ func (in *Instance) runTouch(i int) (errs []*Error) {
 	in.touch[i] = cur
 	in.touchB = prev[:0]
 	var fireIDs []ObjID
-	if h.Event == tdsl.EventTouch {
+	if h.Event == tdsl.EventTouch || collide {
 		fireIDs = diffIDs(cur, prev, nil)
 	} else {
 		fireIDs = diffIDs(prev, cur, e.Host.Exists)
@@ -1294,7 +1310,7 @@ func (t *Task) exec() *Error {
 		case OpSetMember:
 			v, o := t.pop(), t.pop()
 			if o.K == KObj {
-				if Prop(ins.B) == PropNone {
+				if p := Prop(ins.B); p == PropNone || (p.IsSoft() && !t.isUI(o.Obj())) {
 					if f := t.setObjVar(o.Obj(), prog.Consts[ins.A].S, v); f != nil {
 						return t.failAt(fn, pc-1, f)
 					}
@@ -1396,6 +1412,21 @@ func (t *Task) exec() *Error {
 			default:
 				return t.failAt(fn, pc-1, wrongKind("После «destroy»", KObj, o))
 			}
+		case OpToast:
+			v := t.pop()
+			if v.K != KText {
+				return t.failAt(fn, pc-1, wrongKind("После «show toast»", KText, v))
+			}
+			if textTooLong(v.S, e.Limits.TextChars) {
+				return t.failAt(fn, pc-1, tooBig("текст", e.Limits.TextChars))
+			}
+			uh, ok := e.Host.(UIHost)
+			if !ok {
+				return t.failAt(fn, pc-1, fl(CodeUINode, "В этой игре нет интерфейса: «show toast» ничего не покажет.", ""))
+			}
+			if err := uh.Toast(v.S); err != nil {
+				return t.failAt(fn, pc-1, hostFailure(err))
+			}
 		case OpPrint:
 			v := t.pop()
 			if e.prints >= e.Limits.PrintsPerFrame {
@@ -1448,6 +1479,25 @@ func (t *Task) exec() *Error {
 				t.push(Num(y))
 			default:
 				t.push(Bool(held))
+			}
+		case OpMoveSlide:
+			y, x := t.pop(), t.pop()
+			if x.K != KNum {
+				return t.failAt(fn, pc-1, wrongKind("Сдвиг по x в «move and slide by»", KNum, x))
+			}
+			if y.K != KNum {
+				return t.failAt(fn, pc-1, wrongKind("Сдвиг по y в «move and slide by»", KNum, y))
+			}
+			if f := rangeFailure("Сдвиг в «move and slide by»", x.N); f != nil {
+				return t.failAt(fn, pc-1, f)
+			}
+			if f := rangeFailure("Сдвиг в «move and slide by»", y.N); f != nil {
+				return t.failAt(fn, pc-1, f)
+			}
+			work, err := e.Host.MoveSlide(in.self, x.N, y.N)
+			t.work(work)
+			if err != nil {
+				return t.failAt(fn, pc-1, hostFailure(err))
 			}
 		case OpMoveAvoid:
 			tag, by, d := t.pop(), t.pop(), t.pop()
@@ -2119,7 +2169,17 @@ func (t *Task) setProp(o Value, p Prop, v Value) *failure {
 	if p == PropName {
 		return fl(CodeReadOnly, "«name» только для чтения: его нельзя изменить.", "Имя объекта задаётся в панели Scene.")
 	}
-	if want := propKind[p]; v.K != want {
+	if p == PropOnFloor || p == PropOnWall || p == PropOnCeiling {
+		return fl(CodeReadOnly, "«on_floor», «on_wall» и «on_ceiling» только для чтения: их выставляет «move and slide».", "")
+	}
+	if p == PropHovered {
+		return fl(CodeReadOnly, "«hovered» только для чтения: это состояние курсора.", "")
+	}
+	if p.IsSoft() && !t.isUI(o.Obj()) {
+		return fl(CodeUINode, "Свойство «"+softName(p)+"» есть только у узлов интерфейса (Label, Button, Slider, ...).", "")
+	}
+	want := propKind0(p)
+	if v.K != want {
 		return fl(CodeWrongType, "Здесь хранится "+kindNom[want]+", а записывается "+kindNom[v.K]+".", "")
 	}
 	if v.K == KNum {
@@ -2134,6 +2194,29 @@ func (t *Task) setProp(o Value, p Prop, v Value) *failure {
 		return hostFailure(err)
 	}
 	return nil
+}
+
+// isUI reports whether the object is a UI node of the host's world.
+func (t *Task) isUI(id ObjID) bool {
+	h, ok := t.eng.Host.(UIHost)
+	return ok && h.IsUI(id)
+}
+
+func softName(p Prop) string {
+	for n, q := range softByName {
+		if q == p {
+			return n
+		}
+	}
+	return "?"
+}
+
+// propKind0 is the type a property holds (hard or soft).
+func propKind0(p Prop) Kind {
+	if p.IsSoft() {
+		return softKind[p]
+	}
+	return propKind[p]
 }
 
 func (t *Task) member(v Value, name string, p Prop) (Value, *failure) {
@@ -2162,6 +2245,9 @@ func (t *Task) member(v Value, name string, p Prop) (Value, *failure) {
 			return Num(float64(n)), nil
 		}
 	case KObj:
+		if p.IsSoft() && !t.isUI(v.Obj()) {
+			p = PropNone // not a UI node: the name is a variable of its script
+		}
 		if p == PropNone {
 			return t.objVar(v.Obj(), name)
 		}

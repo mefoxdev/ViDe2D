@@ -102,11 +102,11 @@ func mustNoErrors(t *testing.T, s *logSink) {
 func TestTouchEnterAndExitOrder(t *testing.T) {
 	w, _, sink := (&proj{
 		scripts: map[string]string{"mover": `when touch "coin"
-  print "in {other.name}"
+	print "in {other.name}"
 when stop touching "coin"
-  print "out {other.name}"
+	print "out {other.name}"
 when update
-  x += 4
+	x += 4
 `},
 		specs: []spec{
 			{name: "mover", x: 0, y: 0, w: 10, h: 10, script: "mover"},
@@ -128,7 +128,7 @@ when update
 
 func TestTouchBothEnterInTheSameStepInSceneOrder(t *testing.T) {
 	w, _, sink := (&proj{
-		scripts: map[string]string{"a": "when touch \"t\"\n  print \"{other.name}\"\n"},
+		scripts: map[string]string{"a": "when touch \"t\"\n\tprint \"{other.name}\"\n"},
 		specs: []spec{
 			{name: "a", x: 0, y: 0, w: 50, h: 50, script: "a"},
 			{name: "z", x: 5, y: 5, w: 5, h: 5, tag: "t"},
@@ -145,12 +145,12 @@ func TestTouchBothEnterInTheSameStepInSceneOrder(t *testing.T) {
 func TestEdgeToEdgeIsNotTouching(t *testing.T) {
 	w, _, sink := (&proj{
 		scripts: map[string]string{"a": `when update
-  if touching("t")
-    print "touch"
-  if touching("t", right)
-    print "flush"
-  if touching("t", left)
-    print "left"
+	if touching("t")
+		print "touch"
+	if touching("t", right)
+		print "flush"
+	if touching("t", left)
+		print "left"
 `},
 		specs: []spec{
 			{name: "a", x: 0, y: 0, w: 10, h: 10, script: "a"},
@@ -167,9 +167,9 @@ func TestEdgeToEdgeIsNotTouching(t *testing.T) {
 func TestTouchByNameAndByTag(t *testing.T) {
 	w, _, sink := (&proj{
 		scripts: map[string]string{"a": `when touch Door
-  print "door {other.tag}"
+	print "door {other.tag}"
 when touch "wall"
-  print "wall {other.name}"
+	print "wall {other.name}"
 `},
 		specs: []spec{
 			{name: "a", x: 0, y: 0, w: 10, h: 10, script: "a"},
@@ -187,7 +187,7 @@ when touch "wall"
 
 func TestTouchGroupBoxIsUnionOfMembers(t *testing.T) {
 	w, _, sink := (&proj{
-		scripts: map[string]string{"hero": "when touch \"coin\"\n  print \"got {other.name}\"\n"},
+		scripts: map[string]string{"hero": "when touch \"coin\"\n\tprint \"got {other.name}\"\n"},
 		specs: []spec{
 			{name: "hero", node: true, x: 0, y: 0, script: "hero", kids: []spec{
 				{name: "body", x: 0, y: 0, w: 8, h: 8},
@@ -207,9 +207,9 @@ func TestTouchGroupBoxIsUnionOfMembers(t *testing.T) {
 func TestDestroyedObjectDoesNotSendStopTouching(t *testing.T) {
 	w, _, sink := (&proj{
 		scripts: map[string]string{"a": `when touch "coin"
-  destroy other
+	destroy other
 when stop touching "coin"
-  print "out"
+	print "out"
 `},
 		specs: []spec{
 			{name: "a", x: 0, y: 0, w: 10, h: 10, script: "a"},
@@ -226,10 +226,10 @@ when stop touching "coin"
 func TestDestroyOtherAppliesAtEndOfFrame(t *testing.T) {
 	w, _, sink := (&proj{
 		scripts: map[string]string{"a": `when update
-  destroy Victim
-  print "exists {exists(Victim)} {count("v")}"
-  Victim.x += 1
-`, "b": "when update\n  print \"b sees {exists(Victim)}\"\n"},
+	destroy Victim
+	print "exists {exists(Victim)} {count("v")}"
+	Victim.x += 1
+`, "b": "when update\n\tprint \"b sees {exists(Victim)}\"\n"},
 		specs: []spec{
 			{name: "a", script: "a", node: true},
 			{name: "Victim", x: 1, w: 4, h: 4, tag: "v"},
@@ -253,8 +253,8 @@ func TestDestroyOtherAppliesAtEndOfFrame(t *testing.T) {
 func TestAvoidingStopsFlush(t *testing.T) {
 	w, _, sink := (&proj{
 		scripts: map[string]string{"a": `when update
-  move right by 0.3 avoiding "wall"
-  move down by 100 avoiding "floor"
+	move right by 0.3 avoiding "wall"
+	move down by 100 avoiding "floor"
 `},
 		specs: []spec{
 			{name: "a", x: 0, y: 0, w: 10, h: 10, script: "a"},
@@ -278,10 +278,10 @@ func TestAvoidingStopsFlush(t *testing.T) {
 func TestAvoidingDoesNotTunnelAndAllowsLeavingAWall(t *testing.T) {
 	w, _, sink := (&proj{
 		scripts: map[string]string{"a": `when start
-  move right by 1000 avoiding "wall"
-  print "x {x}"
-  move left by 5 avoiding "wall"
-  print "x {x}"
+	move right by 1000 avoiding "wall"
+	print "x {x}"
+	move left by 5 avoiding "wall"
+	print "x {x}"
 `},
 		specs: []spec{
 			{name: "a", x: 0, y: 0, w: 10, h: 10, script: "a"},
@@ -300,15 +300,15 @@ func TestAvoidingDoesNotTunnelAndAllowsLeavingAWall(t *testing.T) {
 func TestFindAllCountDistance(t *testing.T) {
 	w, _, sink := (&proj{
 		scripts: map[string]string{"a": `when start
-  print count("t")
-  print all("t").length
-  print all("t")[2].name
-  print find("zed").name
-  print find("nobody")
-  print exists(find("nobody"))
-  print distance(find("zed"), find("two"))
-  print distance(self, find("zed"))
-  print touching("t")
+	print count("t")
+	print all("t").length
+	print all("t")[2].name
+	print find("zed").name
+	print find("nobody")
+	print exists(find("nobody"))
+	print distance(find("zed"), find("two"))
+	print distance(self, find("zed"))
+	print touching("t")
 `},
 		specs: []spec{
 			{name: "a", script: "a", x: 0, y: 0, w: 10, h: 10},
@@ -326,7 +326,7 @@ func TestFindAllCountDistance(t *testing.T) {
 
 func TestReadingAnObjectThatIsGoneIsTD303(t *testing.T) {
 	w, _, sink := (&proj{
-		scripts: map[string]string{"a": "when start\n  print find(\"Ghost\").x\n"},
+		scripts: map[string]string{"a": "when start\n\tprint find(\"Ghost\").x\n"},
 		specs:   []spec{{name: "a", script: "a", node: true}},
 	}).load(t)
 	steps(t, w, 1)
@@ -338,7 +338,7 @@ func TestReadingAnObjectThatIsGoneIsTD303(t *testing.T) {
 func TestOtherVariablesOfObjects(t *testing.T) {
 	w, _, sink := (&proj{
 		scripts: map[string]string{
-			"a": "when update\n  Hero.hp -= 10\n  print Hero.hp\n  Hero.nope = 1\n",
+			"a": "when update\n\tHero.hp -= 10\n\tprint Hero.hp\n\tHero.nope = 1\n",
 			"h": "var hp = 100\n",
 		},
 		specs: []spec{{name: "a", script: "a", node: true}, {name: "Hero", script: "h", node: true}, {name: "Plain", node: true}},
@@ -358,11 +358,11 @@ func TestSpawnTemplateWithChildrenScriptAndTag(t *testing.T) {
 	w, _, sink := (&proj{
 		scripts: map[string]string{
 			"boss": `when key space pressed
-  var s = spawn "Bullet" at 40, 50
-  print "spawned {s.name} {s.x} {s.y} {s.tag} {s.hp} {exists(s)} {count("bullet")}"
-  s.hp = 7
+	var s = spawn "Bullet" at 40, 50
+	print "spawned {s.name} {s.x} {s.y} {s.tag} {s.hp} {exists(s)} {count("bullet")}"
+	s.hp = 7
 `,
-			"bullet": "var hp = 3\nwhen start\n  print \"start {name} {hp}\"\nwhen update\n  x += 1\n",
+			"bullet": "var hp = 3\nwhen start\n\tprint \"start {name} {hp}\"\nwhen update\n\tx += 1\n",
 		},
 		specs: []spec{
 			{name: "boss", node: true, script: "boss"},
@@ -402,7 +402,7 @@ func TestSpawnTemplateWithChildrenScriptAndTag(t *testing.T) {
 
 func TestSpawnUnknownTemplateAndBareName(t *testing.T) {
 	w, _, sink := (&proj{
-		scripts: map[string]string{"a": "when start\n  spawn Star at 1, 2\n  spawn \"Nope\" at 0, 0\n"},
+		scripts: map[string]string{"a": "when start\n\tspawn Star at 1, 2\n\tspawn \"Nope\" at 0, 0\n"},
 		specs:   []spec{{name: "a", node: true, script: "a"}, {name: "Star", w: 3, h: 3, template: true}},
 	}).load(t)
 	steps(t, w, 2)
@@ -411,7 +411,7 @@ func TestSpawnUnknownTemplateAndBareName(t *testing.T) {
 		t.Fatalf("log: %s", sink.all())
 	}
 	w, _, sink = (&proj{
-		scripts: map[string]string{"a": "when start\n  spawn Star at 1, 2\n  var n = \"Ne\" + \"ver\"\n  spawn n at 0, 0\n"},
+		scripts: map[string]string{"a": "when start\n\tspawn Star at 1, 2\n\tvar n = \"Ne\" + \"ver\"\n\tspawn n at 0, 0\n"},
 		specs:   []spec{{name: "a", node: true, script: "a"}, {name: "Star", w: 3, h: 3, template: true}},
 	}).load(t)
 	steps(t, w, 2)
@@ -423,8 +423,8 @@ func TestSpawnUnknownTemplateAndBareName(t *testing.T) {
 func TestSpawnLimit(t *testing.T) {
 	w, _, sink := (&proj{
 		scripts: map[string]string{"a": `when update
-  repeat 3000 times
-    spawn "S" at 0, 0
+	repeat 3000 times
+		spawn "S" at 0, 0
 `},
 		specs: []spec{{name: "a", node: true, script: "a"}, {name: "S", w: 3, h: 3, template: true}},
 	}).load(t)
@@ -458,8 +458,8 @@ func TestSpawnLimit(t *testing.T) {
 func TestSpawnedObjectsTouchFromTheNextFrame(t *testing.T) {
 	w, _, sink := (&proj{
 		scripts: map[string]string{
-			"a": "when start\n  spawn \"Coin\" at 0, 0\n  print count(\"coin\")\n",
-			"b": "when touch \"coin\"\n  print \"b touches {other.name}\"\n",
+			"a": "when start\n\tspawn \"Coin\" at 0, 0\n\tprint count(\"coin\")\n",
+			"b": "when touch \"coin\"\n\tprint \"b touches {other.name}\"\n",
 		},
 		specs: []spec{
 			{name: "a", node: true, script: "a"},
@@ -480,7 +480,7 @@ func TestSpawnedObjectsTouchFromTheNextFrame(t *testing.T) {
 
 func TestDestroyASpawnedObjectInTheSameFrame(t *testing.T) {
 	w, _, sink := (&proj{
-		scripts: map[string]string{"a": "when start\n  var s = spawn \"S\" at 0, 0\n  destroy s\n"},
+		scripts: map[string]string{"a": "when start\n\tvar s = spawn \"S\" at 0, 0\n\tdestroy s\n"},
 		specs:   []spec{{name: "a", node: true, script: "a"}, {name: "S", w: 3, h: 3, template: true}},
 	}).load(t)
 	steps(t, w, 2)
@@ -496,20 +496,20 @@ func TestMessagesAreDeliveredAtTheEndOfTheFrameInSendOrder(t *testing.T) {
 	w, _, sink := (&proj{
 		scripts: map[string]string{
 			"s": `when update
-  send "one"
-  send "two" with 5
-  send "three" with [1, 2]
-  print "sent"
+	send "one"
+	send "two" with 5
+	send "three" with [1, 2]
+	print "sent"
 `,
 			"r1": `when message "one"
-  print "r1 one"
+	print "r1 one"
 when message "two"
-  print "r1 two {value}"
+	print "r1 two {value}"
 `,
 			"r2": `when message "three"
-  print "r2 three {value.length}"
+	print "r2 three {value.length}"
 when message "one"
-  print "r2 one {value}"
+	print "r2 one {value}"
 `,
 		},
 		specs: []spec{
@@ -529,11 +529,11 @@ when message "one"
 func TestMessageSentWhileDeliveringArrivesNextFrame(t *testing.T) {
 	w, _, sink := (&proj{
 		scripts: map[string]string{"a": `when start
-  send "ping"
+	send "ping"
 when message "ping"
-  print "ping at {n}"
-  n += 1
-  send "ping"
+	print "ping at {n}"
+	n += 1
+	send "ping"
 var n = 0
 `},
 		specs: []spec{{name: "a", node: true, script: "a"}},
@@ -548,8 +548,8 @@ var n = 0
 func TestSendTo(t *testing.T) {
 	w, _, sink := (&proj{
 		scripts: map[string]string{
-			"s": "when start\n  send \"open\" to Door\n  send \"open\" with 9 to Door\n",
-			"d": "when message \"open\"\n  print \"{name} opens {value}\"\n",
+			"s": "when start\n\tsend \"open\" to Door\n\tsend \"open\" with 9 to Door\n",
+			"d": "when message \"open\"\n\tprint \"{name} opens {value}\"\n",
 		},
 		specs: []spec{
 			{name: "s", node: true, script: "s"},
@@ -567,8 +567,8 @@ func TestSendTo(t *testing.T) {
 func TestSendLimitPerFrame(t *testing.T) {
 	w, _, sink := (&proj{
 		scripts: map[string]string{
-			"s": "when update\n  repeat 1500 times\n    send \"x\"\n",
-			"r": "var n = 0\nwhen message \"x\"\n  n += 1\nwhen update\n  if n > 0\n    print n\n    n = 0\n",
+			"s": "when update\n\trepeat 1500 times\n\t\tsend \"x\"\n",
+			"r": "var n = 0\nwhen message \"x\"\n\tn += 1\nwhen update\n\tif n > 0\n\t\tprint n\n\t\tn = 0\n",
 		},
 		specs: []spec{{name: "s", node: true, script: "s"}, {name: "r", node: true, script: "r"}},
 	}).load(t)
@@ -587,8 +587,8 @@ func TestSendLimitPerFrame(t *testing.T) {
 func TestClickAndMouse(t *testing.T) {
 	w, in, sink := (&proj{
 		scripts: map[string]string{
-			"b": "when click\n  print \"clicked {name}\"\n",
-			"m": "when update\n  if mouse.held\n    print \"mouse {mouse.x} {mouse.y}\"\n",
+			"b": "when click\n\tprint \"clicked {name}\"\n",
+			"m": "when update\n\tif mouse.held\n\t\tprint \"mouse {mouse.x} {mouse.y}\"\n",
 		},
 		specs: []spec{
 			{name: "b1", x: 10, y: 10, w: 20, h: 20, script: "b"},
@@ -636,8 +636,8 @@ func TestSharedVariablesAcrossScripts(t *testing.T) {
 	w, _, sink := (&proj{
 		scripts: map[string]string{
 			// "late" is far down the scene but declares the variable; "early" runs first and still sees it
-			"early": "when update\n  coins += 1\n  print \"early {coins} {names}\"\n",
-			"late":  "shared coins = 10\nshared names = [\"a\"]\nwhen update\n  add \"b\" to names\n",
+			"early": "when update\n\tcoins += 1\n\tprint \"early {coins} {names}\"\n",
+			"late":  "shared coins = 10\nshared names = [\"a\"]\nwhen update\n\tadd \"b\" to names\n",
 		},
 		specs: []spec{{name: "early", node: true, script: "early"}, {name: "late", node: true, script: "late"}},
 	}).load(t)
@@ -654,8 +654,8 @@ func TestSharedVariablesAcrossScripts(t *testing.T) {
 func TestSharedDeclaredTwiceRefusesBothScripts(t *testing.T) {
 	w, _, sink := (&proj{
 		scripts: map[string]string{
-			"a": "shared score = 1\nwhen start\n  print \"a\"\n",
-			"b": "shared score = 2\nwhen start\n  print \"b\"\n",
+			"a": "shared score = 1\nwhen start\n\tprint \"a\"\n",
+			"b": "shared score = 2\nwhen start\n\tprint \"b\"\n",
 		},
 		specs: []spec{{name: "a", node: true, script: "a"}, {name: "b", node: true, script: "b"}},
 	}).load(t)
@@ -669,7 +669,7 @@ func TestSharedKeepsValueAcrossChunkUnload(t *testing.T) {
 	w, _, sink, _ := chunkScripted(t, map[ChunkKey]string{
 		{0, 0}: sprite("g00", 0, 0, scr("c")),
 		{4, 0}: sprite("g40", 0, 0, ""),
-	}, map[string]string{"c": "shared hits = 0\nwhen update\n  hits += 1\n"})
+	}, map[string]string{"c": "shared hits = 0\nwhen update\n\thits += 1\n"})
 	steps(t, w, 3)
 	mustNoErrors(t, sink)
 	if v, _ := w.scripts.eng.Shared("hits"); v.N != 3 {
@@ -691,8 +691,8 @@ func TestSharedKeepsValueAcrossChunkUnload(t *testing.T) {
 func TestUseLinksActions(t *testing.T) {
 	w, _, sink := (&proj{
 		scripts: map[string]string{
-			"helpers": "to heal(n)\n  hp = min(hp + n, 100)\n  return hp\n\nto boom()\n  print 1 / zero\n",
-			"a":       "use \"helpers.tdsl\"\nvar hp = 50\nvar zero = 0\nwhen start\n  print heal(20)\n  print heal(70)\n  boom()\n",
+			"helpers": "to heal(n)\n\thp = min(hp + n, 100)\n\treturn hp\n\nto boom()\n\tprint 1 / zero\n",
+			"a":       "use \"helpers.tdsl\"\nvar hp = 50\nvar zero = 0\nwhen start\n\tprint heal(20)\n\tprint heal(70)\n\tboom()\n",
 		},
 		specs: []spec{{name: "a", node: true, script: "a"}},
 	}).load(t)
@@ -709,8 +709,8 @@ func TestUseLinksActions(t *testing.T) {
 func TestUseIsSafeAndOnlyActions(t *testing.T) {
 	w, _, sink := (&proj{
 		scripts: map[string]string{
-			"mixed": "var secret = 1\nto ok()\n  print \"ok\"\nwhen start\n  print \"lib handler\"\n",
-			"a":     "use \"mixed.tdsl\"\nuse \"../outside.tdsl\"\nuse \"/etc/passwd\"\nuse \"nothing.tdsl\"\nuse \"notscript.txt\"\nwhen start\n  ok()\n",
+			"mixed": "var secret = 1\nto ok()\n\tprint \"ok\"\nwhen start\n\tprint \"lib handler\"\n",
+			"a":     "use \"mixed.tdsl\"\nuse \"../outside.tdsl\"\nuse \"/etc/passwd\"\nuse \"nothing.tdsl\"\nuse \"notscript.txt\"\nwhen start\n\tok()\n",
 		},
 		specs: []spec{{name: "a", node: true, script: "a"}},
 	}).load(t)
@@ -762,8 +762,8 @@ func TestQueriesAndTouchesOnlySeeLoadedChunks(t *testing.T) {
 			{5, 0}: sprite("c5", 10, 10, `,"tag":"coin"`),
 		},
 		map[string]string{
-			"hero":    "when touch \"coin\"\n  print \"in {other.name}\"\nwhen stop touching \"coin\"\n  print \"out {other.name}\"\n",
-			"counter": "when key space pressed\n  print \"count {count(\"coin\")} {exists(find(\"c5\"))}\"\n",
+			"hero":    "when touch \"coin\"\n\tprint \"in {other.name}\"\nwhen stop touching \"coin\"\n\tprint \"out {other.name}\"\n",
+			"counter": "when key space pressed\n\tprint \"count {count(\"coin\")} {exists(find(\"c5\"))}\"\n",
 		})
 	_ = sink
 	in := w.Input.(*InputState)
@@ -809,19 +809,19 @@ func detScenario(rate int) *proj {
 		scripts: map[string]string{
 			"hero": `var vy = 0
 when update
-  move right by 60 per second avoiding "wall"
-  vy += 900 per second
-  move down by vy per second avoiding "floor"
-  if touching("floor", down)
-    vy = 0
+	move right by 60 per second avoiding "wall"
+	vy += 900 per second
+	move down by vy per second avoiding "floor"
+	if touching("floor", down)
+		vy = 0
 when touch "coin"
-  print "coin {other.name} {x}"
-  destroy other
-  send "got" with other.name
+	print "coin {other.name} {x}"
+	destroy other
+	send "got" with other.name
 when stop touching "gate"
-  print "left gate {other.name}"
+	print "left gate {other.name}"
 `,
-			"score": "shared total = 0\nwhen message \"got\"\n  total += 1\n  print \"score {total} {value}\"\n",
+			"score": "shared total = 0\nwhen message \"got\"\n\ttotal += 1\n\tprint \"score {total} {value}\"\n",
 		},
 		specs: []spec{
 			{name: "hero", x: 0, y: 0, w: 8, h: 8, script: "hero"},
@@ -883,7 +883,7 @@ func TestSharedFromAScriptAttachedToNothing(t *testing.T) {
 	w, _, sink := (&proj{
 		scripts: map[string]string{
 			"globals": "shared lives = 3\n",
-			"a":       "when start\n  lives -= 1\n  print lives\n",
+			"a":       "when start\n\tlives -= 1\n\tprint lives\n",
 		},
 		specs: []spec{{name: "a", node: true, script: "a"}},
 	}).load(t)
@@ -896,12 +896,12 @@ func TestSharedFromAScriptAttachedToNothing(t *testing.T) {
 
 func FuzzWorldScripts(f *testing.F) {
 	for _, s := range []string{
-		"when touch \"t\"\n  destroy other\n  send \"x\" with other.x\nwhen message \"x\"\n  spawn \"S\" at value, 0\n",
-		"when update\n  move right by 5 avoiding \"t\"\n  if touching(\"t\", right)\n    x -= 1\n",
-		"shared n = 0\nwhen stop touching \"t\"\n  n += 1\n  send \"x\"\nwhen click\n  print mouse.x\n",
-		"when start\n  for each o in all(\"t\")\n    o.x += 1\n    print distance(self, o)\n",
-		"when start\n  slide to 30, 4 in 0.05 seconds\n  wait 0.02 seconds\n  play sound \"a.wav\"\n  go to scene \"two\"\nwhen click\n  remember \"k\" as [x, \"y\"]\n  print recall(\"k\", 0)\n  restart scene\n",
-		"when every 0.02 seconds\n  wait 0.03 seconds\n  destroy other\nwhen touch \"t\"\n  wait 0.01 seconds\n  print sin(x) + cos(y)\n  stop music\n  play music \"a\"\n",
+		"when touch \"t\"\n\tdestroy other\n\tsend \"x\" with other.x\nwhen message \"x\"\n\tspawn \"S\" at value, 0\n",
+		"when update\n\tmove right by 5 avoiding \"t\"\n\tif touching(\"t\", right)\n\t\tx -= 1\n",
+		"shared n = 0\nwhen stop touching \"t\"\n\tn += 1\n\tsend \"x\"\nwhen click\n\tprint mouse.x\n",
+		"when start\n\tfor each o in all(\"t\")\n\t\to.x += 1\n\t\tprint distance(self, o)\n",
+		"when start\n\tslide to 30, 4 in 0.05 seconds\n\twait 0.02 seconds\n\tplay sound \"a.wav\"\n\tgo to scene \"two\"\nwhen click\n\tremember \"k\" as [x, \"y\"]\n\tprint recall(\"k\", 0)\n\trestart scene\n",
+		"when every 0.02 seconds\n\twait 0.03 seconds\n\tdestroy other\nwhen touch \"t\"\n\twait 0.01 seconds\n\tprint sin(x) + cos(y)\n\tstop music\n\tplay music \"a\"\n",
 	} {
 		f.Add(s)
 	}

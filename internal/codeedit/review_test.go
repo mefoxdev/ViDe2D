@@ -39,7 +39,7 @@ func TestSanitizeUnicodeSpaces(t *testing.T) {
 		{"\ufeffwhen\u200b start\u200d\u2060", "when start"},
 		{"a\u2028b\u2029c\u0085d", "a\nb\nc\nd"},
 		{"a\u0090b\u007fc", "abc"},
-		{"a\r\nb\rc\td", "a\nb\nc  d"},
+		{"a\r\nb\rc\td", "a\nb\nc\td"},
 	}
 	for _, c := range cases {
 		if got := string(sanitize(c.in)); got != c.want {

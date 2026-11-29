@@ -29,8 +29,8 @@ func (c *checker) expr(e Expr) vtype {
 	case *Self:
 		return tyObj
 	case *Other:
-		if !c.inAction && (c.h == nil || (c.h.Event != EventTouch && c.h.Event != EventStopTouching)) {
-			c.addExpr(CodeUnknownName, n, "Слово «other» есть только в обработчиках «when touch» и «when stop touching».",
+		if !c.inAction && (c.h == nil || (c.h.Event != EventTouch && c.h.Event != EventStopTouching && c.h.Event != EventCollide)) {
+			c.addExpr(CodeUnknownName, n, "Слово «other» есть только в обработчиках «when touch», «when stop touching» и «when collide».",
 				"В других местах используйте «self» или имя объекта.")
 		}
 		return tyObj
@@ -139,6 +139,9 @@ func (c *checker) member(n *Member) vtype {
 	switch {
 	case xt == tyObj:
 		if t, ok := objectProps[n.Name]; ok {
+			return t
+		}
+		if t, ok := c.softType(n.X, n.Name); ok {
 			return t
 		}
 	case (xt == tyText || xt == tyList) && n.Name == "length":
@@ -347,6 +350,8 @@ func stmtExprs(s Stmt) []Expr {
 		add(n.Dir, n.By, n.Avoiding)
 	case *MoveTo:
 		add(n.X, n.Y)
+	case *MoveSlide:
+		add(n.X, n.Y)
 	case *SlideTo:
 		add(n.X, n.Y, n.Duration)
 	case *Turn:
@@ -481,4 +486,23 @@ func endOf(e Expr) (line, col int) {
 		return endOf(n.Y)
 	}
 	return p.Line, p.Col + 1
+}
+
+// softType is the type of a UI property (value, items, ...) when it is certain
+// that the object is a UI node's: self or a node named in Env.UINodes, and the
+// script declares no variable of that name (then it is the variable's business).
+func (c *checker) softType(x Expr, name string) (vtype, bool) {
+	t, ok := softProps[name]
+	if !ok || c.allVars[name] {
+		return tyUnknown, false
+	}
+	switch v := x.(type) {
+	case *Self:
+		return t, true
+	case *Ident:
+		if !c.declared(v.Name) && !c.allVars[v.Name] && contains(c.env.UINodes, v.Name) {
+			return t, true
+		}
+	}
+	return tyUnknown, false
 }

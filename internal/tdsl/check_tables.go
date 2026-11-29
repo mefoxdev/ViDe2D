@@ -36,10 +36,11 @@ var objectProps = map[string]vtype{
 	"x": tyNum, "y": tyNum, "width": tyNum, "height": tyNum, "angle": tyNum,
 	"visible": tyBool, "image": tyText, "tint": tyText, "flip": tyBool,
 	"layer": tyNum, "tag": tyText, "name": tyText, "text": tyText, "font_size": tyNum,
+	"on_floor": tyBool, "on_wall": tyBool, "on_ceiling": tyBool,
 }
 
 // propNames — порядок для подсказок.
-var propNames = []string{"x", "y", "width", "height", "angle", "visible", "image", "tint", "flip", "layer", "tag", "name", "text", "font_size"}
+var propNames = []string{"x", "y", "width", "height", "angle", "visible", "image", "tint", "flip", "layer", "tag", "name", "text", "font_size", "on_floor", "on_wall", "on_ceiling"}
 
 // keywordSet — зарезервированные слова (из справочника, раздел 11).
 var keywordSet = func() map[string]bool {
@@ -96,4 +97,13 @@ var builtinNames = []string{
 	"abs", "min", "max", "round", "floor", "ceil", "sqrt", "sin", "cos", "random", "pick",
 	"upper", "lower", "number", "find", "all", "count", "exists", "distance", "touching",
 	"opposite", "recall",
+}
+
+// softProps — свойства узлов интерфейса (только через точку) и их типы; те же типы
+// проверяет VM (vm.softKind).
+var softProps = map[string]vtype{
+	"value": tyNum, "checked": tyBool, "disabled": tyBool, "selected": tyNum, "focused": tyBool,
+	"hovered": tyBool, "scroll": tyNum, "scroll_to": tyNum, "placeholder": tyText, "tooltip": tyText,
+	"items": tyList, "variant": tyText, "theme": tyText,
+	"current": tyNum, "prefix": tyText, "suffix": tyText, "group": tyText, "split": tyNum,
 }

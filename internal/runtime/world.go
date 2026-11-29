@@ -7,7 +7,8 @@ import (
 	"sort"
 	"strconv"
 
-	"github.com/vide2d/vide-studio/internal/scene"
+	"github.com/mefoxdev/vide-formats/phys"
+	"github.com/mefoxdev/vide-formats/scene"
 	"github.com/vide2d/vide-studio/internal/tdsl/vm"
 )
 
@@ -104,8 +105,11 @@ type World struct {
 	pending     []*Entity // spawned this step: alive for scripts, joined to the world at the end of the step
 	spawnLive   int       // live objects made by "spawn" (pending ones included)
 	templates   map[string]*scene.Node
-	nodes       []*scene.Node // see allNodes
+	nodes       []*scene.Node        // see allNodes
+	docRoots    map[*scene.Node]bool // roots of object documents that are not plain nodes (see allNodes)
+	ui          *UI                  // the user interface (nil without UI nodes)
 	coll        collider
+	bodies      bodyWorld
 	asleepByID  map[int]*Entity // alive sleepers of all chunks, by id
 	mailTotal   int             // messages waiting for sleepers
 	lifeObjs    int             // alive objects asleep in unloaded chunks
@@ -180,6 +184,7 @@ func NewWorld(src *Source, sc *scene.Scene, opts Options) (*World, error) {
 	if err := w.syncChunks(); err != nil {
 		return nil, err
 	}
+	w.warnBodyRules()
 	return w, nil
 }
 
@@ -259,8 +264,8 @@ func (s scope) child(i int) scope {
 }
 
 func (w *World) expand(n *scene.Node, ox, oy int, parent *Entity, depth int, stack []string, out *[]*Entity, sc scope) error {
-	if n.Template || n.Kind == scene.KindChunk {
-		return nil
+	if n.Template || n.Kind == scene.KindChunk || n.Kind == scene.KindCollider {
+		return nil // colliders are part of their body, not objects of their own
 	}
 	if sc.unit != nil && sc.unit.state.Destroyed[sc.path] {
 		return nil // destroyed earlier: it does not come back with the chunk
@@ -268,21 +273,70 @@ func (w *World) expand(n *scene.Node, ox, oy int, parent *Entity, depth int, sta
 	if w.live >= MaxEntities {
 		return fmt.Errorf("more than %d entities", MaxEntities)
 	}
+	// An instance first: its object is read before anything is registered, so an
+	// error leaves nothing behind.
+	var idoc *scene.Scene
+	if n.Kind == scene.KindInstance {
+		if depth >= MaxInstanceDepth {
+			return fmt.Errorf("%q: objects are nested deeper than %d", n.Name, MaxInstanceDepth)
+		}
+		for _, r := range stack {
+			if r == n.Ref {
+				return fmt.Errorf("%q: object %s contains itself (cycle: %v -> %s)", n.Name, n.Ref, stack, n.Ref)
+			}
+		}
+		doc, err := w.src.Doc(n.Ref)
+		if err != nil {
+			return fmt.Errorf("%q: %w", n.Name, err)
+		}
+		if doc.Type != scene.DocObject {
+			return fmt.Errorf("%q: %s is a %s document, not an object", n.Name, n.Ref, doc.Type)
+		}
+		idoc = doc
+	}
+	// props is the node that gives the entity its kind and data: the node itself,
+	// or, for an instance of an object based on a Sprite, a Text or a Body, the
+	// root of the object (an instance of such an object IS that node).
+	props := n
+	if idoc != nil && idoc.Root.Kind != scene.KindNode {
+		props = idoc.Root
+	}
 	x, y := ox+n.X, oy+n.Y
 	e := &Entity{
-		Name: n.Name, Kind: n.Kind, X: float64(x), Y: float64(y), PrevX: float64(x), PrevY: float64(y),
+		Name: n.Name, Kind: props.Kind, X: float64(x), Y: float64(y), PrevX: float64(x), PrevY: float64(y),
 		Script: n.Script, Parent: parent, Visible: true,
+	}
+	if e.Script == "" {
+		e.Script = props.Script
 	}
 	if n.Tag != "" {
 		e.Tags = []string{n.Tag}
 	}
-	switch n.Kind {
+	if props != n && props.Tag != "" && props.Tag != n.Tag {
+		e.Tags = append(e.Tags, props.Tag)
+	}
+	switch props.Kind {
 	case scene.KindSprite:
-		e.W, e.H, e.Color, e.Texture = float64(n.W), float64(n.H), n.Color, n.Texture
+		e.W, e.H, e.Color, e.Texture = float64(props.W), float64(props.H), props.Color, props.Texture
 	case scene.KindText:
-		e.W, e.H, e.Color, e.Text, e.FontSize = float64(n.W), float64(n.H), n.Color, n.Text, n.FontSize
+		e.W, e.H, e.Color, e.Text, e.FontSize = float64(props.W), float64(props.H), props.Color, props.Text, props.FontSize
 	}
 	e.fresh = true
+	if scene.IsUIKind(n.Kind) {
+		w.uiAdd(e, n, parent)
+	}
+	if props.Kind == scene.KindBody {
+		obj := ""
+		switch {
+		case idoc != nil:
+			obj = phys.ObjectName(n.Ref) // the body is the instance of this object
+		case len(stack) > 0:
+			obj = phys.ObjectName(stack[len(stack)-1])
+		}
+		if err := w.attachBody(e, props, obj); err != nil {
+			return err
+		}
+	}
 	if sc.unit != nil && scene.CanBeAlive(n) {
 		e.alive = n.Alive
 	}
@@ -313,23 +367,8 @@ func (w *World) expand(n *scene.Node, ox, oy int, parent *Entity, depth int, sta
 	}
 
 	children, ox2, oy2 := n.Children, x, y
-	if n.Kind == scene.KindInstance {
-		if depth >= MaxInstanceDepth {
-			return fmt.Errorf("%q: objects are nested deeper than %d", n.Name, MaxInstanceDepth)
-		}
-		for _, r := range stack {
-			if r == n.Ref {
-				return fmt.Errorf("%q: object %s contains itself (cycle: %v -> %s)", n.Name, n.Ref, stack, n.Ref)
-			}
-		}
-		doc, err := w.src.Doc(n.Ref)
-		if err != nil {
-			return fmt.Errorf("%q: %w", n.Name, err)
-		}
-		if doc.Type != scene.DocObject {
-			return fmt.Errorf("%q: %s is a %s document, not an object", n.Name, n.Ref, doc.Type)
-		}
-		children = doc.Root.Children // the object's root offset is not applied, as in the studio
+	if idoc != nil {
+		children = idoc.Root.Children // the object's root offset is not applied, as in the studio
 		stack = append(stack[:len(stack):len(stack)], n.Ref)
 		depth++
 	}
@@ -385,6 +424,9 @@ func (w *World) LoadChunk(cx, cy int) error {
 	u.ents, u.loaded = ents, true
 	w.wake(u) // the sleepers' state goes into the chunk state before it is applied
 	u.state.restore(ents)
+	for _, e := range ents {
+		w.refreshKind(e) // restored tags may differ from the node's
+	}
 	w.collChanged()
 	return nil
 }
@@ -484,6 +526,10 @@ func (w *World) Len() int { return w.live }
 func (w *World) Step() error {
 	w.Tick++
 	w.Each(func(e *Entity) { e.PrevX, e.PrevY = e.X, e.Y })
+	if w.ui != nil {
+		w.ui.SetAnimTime(float64(w.Tick) / float64(w.TickRate))
+		w.ui.beginStep()
+	}
 	if w.scripts != nil {
 		w.scripts.beginFrame()
 		w.lifeStep() // unloaded chunks: the life ticks that are due
@@ -507,6 +553,9 @@ func (w *World) Step() error {
 	if w.scripts != nil {
 		w.scripts.deliverMessages()
 		w.scripts.endFrame()
+	}
+	if w.ui != nil {
+		w.ui.endStep()
 	}
 	w.Each(func(e *Entity) { e.fresh = false })
 	w.flushSpawns()
@@ -647,6 +696,10 @@ func (w *World) flushDestroyed() {
 // forget removes a destroyed or unloaded entity from the indexes.
 func (w *World) forget(e *Entity) {
 	delete(w.byID, e.ID)
+	if e.ui != nil && w.ui != nil {
+		w.ui.Tree.Remove(e.ui)
+		e.ui = nil
+	}
 	if e.spawned {
 		w.spawnLive--
 		e.spawned = false

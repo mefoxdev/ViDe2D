@@ -62,8 +62,13 @@ type Context struct {
 	Down, Pressed             bool // left button
 	Released                  bool
 	MiddleDown, MiddlePressed bool
-	Wheel                     float64
-	Shift, Space              bool
+	// Right button.
+	RightDown, RightPressed, RightReleased bool
+	MiddleReleased                         bool
+	Wheel                                  float64
+	// WheelX is the horizontal scroll (touchpads, tilt wheels).
+	WheelX       float64
+	Shift, Space bool
 
 	cmds []func(dst *ebiten.Image)
 
@@ -99,7 +104,11 @@ func (c *Context) Begin() {
 	c.Released = inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft)
 	c.MiddleDown = ebiten.IsMouseButtonPressed(ebiten.MouseButtonMiddle)
 	c.MiddlePressed = inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonMiddle)
-	_, c.Wheel = ebiten.Wheel()
+	c.RightDown = ebiten.IsMouseButtonPressed(ebiten.MouseButtonRight)
+	c.RightPressed = inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight)
+	c.RightReleased = inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonRight)
+	c.MiddleReleased = inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonMiddle)
+	c.WheelX, c.Wheel = ebiten.Wheel()
 	c.Shift = ebiten.IsKeyPressed(ebiten.KeyShift)
 	c.frame++
 	if c.focus != "" && !c.focusSeen {

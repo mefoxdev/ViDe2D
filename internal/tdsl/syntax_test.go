@@ -16,7 +16,7 @@ func mustParse(t *testing.T, src string) *Script {
 }
 
 func TestEmptyAndComments(t *testing.T) {
-	for _, src := range []string{"", "\n\n", "   \n", "# только комментарий\n", "# a\n\n  # b\n# c", "\uFEFF# bom\n"} {
+	for _, src := range []string{"", "\n\n", "   \n", "# только комментарий\n", "# a\n\n\t# b\n# c", "\uFEFF# bom\n"} {
 		s := mustParse(t, src)
 		if len(s.Items) != 0 {
 			t.Errorf("%q: ожидалась пустая программа", src)
@@ -25,7 +25,7 @@ func TestEmptyAndComments(t *testing.T) {
 }
 
 func TestCRLF(t *testing.T) {
-	src := "var a = 1\r\n\r\nwhen start\r\n  if a is 1\r\n    print \"x\"\r\n  else\r\n    print \"y\"\r\n"
+	src := "var a = 1\r\n\r\nwhen start\r\n\tif a is 1\r\n\t\tprint \"x\"\r\n\telse\r\n\t\tprint \"y\"\r\n"
 	s := mustParse(t, src)
 	if len(s.Items) != 2 {
 		t.Fatalf("элементов %d", len(s.Items))
@@ -33,7 +33,7 @@ func TestCRLF(t *testing.T) {
 }
 
 func TestTrailingComment(t *testing.T) {
-	s := mustParse(t, "var speed = 70   # скорость\nwhen start  # старт\n  print \"a # не комментарий\"  # да\n  # строка-комментарий\n  hide\n")
+	s := mustParse(t, "var speed = 70   # скорость\nwhen start  # старт\n\tprint \"a # не комментарий\"  # да\n\t# строка-комментарий\n\thide\n")
 	h := s.Items[1].(*Handler)
 	if len(h.Body) != 2 {
 		t.Fatalf("команд %d", len(h.Body))
@@ -44,11 +44,11 @@ func TestTrailingComment(t *testing.T) {
 }
 
 func TestNoTrailingNewline(t *testing.T) {
-	mustParse(t, "when start\n  if yes\n    print 1")
+	mustParse(t, "when start\n\tif yes\n\t\tprint 1")
 }
 
 func TestElseIf(t *testing.T) {
-	s := mustParse(t, "when start\n  if a\n    print 1\n  else if b\n    print 2\n  else if c\n    print 3\n  else\n    print 4\n    print 5\n  print 6\n")
+	s := mustParse(t, "when start\n\tif a\n\t\tprint 1\n\telse if b\n\t\tprint 2\n\telse if c\n\t\tprint 3\n\telse\n\t\tprint 4\n\t\tprint 5\n\tprint 6\n")
 	h := s.Items[0].(*Handler)
 	if len(h.Body) != 2 {
 		t.Fatalf("команд %d", len(h.Body))
@@ -64,21 +64,21 @@ func TestElseIf(t *testing.T) {
 
 func TestNestedBlocks(t *testing.T) {
 	src := `to f(a, b)
-  repeat 3 times
-    for each i in 1 to a
-      if i is b
-        stop repeating
-      else
-        next round
-    while yes
-      return a
-  return
+	repeat 3 times
+		for each i in 1 to a
+			if i is b
+				stop repeating
+			else
+				next round
+		while yes
+			return a
+	return
 when update
-  if a
-    if b
-      print 1
-  else
-    print 2
+	if a
+		if b
+			print 1
+	else
+		print 2
 `
 	s := mustParse(t, src)
 	def := s.Items[0].(*ActionDef)
@@ -104,7 +104,7 @@ when update
 }
 
 func TestMultilineBrackets(t *testing.T) {
-	src := "var items = [\n  \"меч\",\n  \"щит\",   # комментарий\n  \"лук\"\n]\nwhen start\n  print min(\n    1,\n    2\n  )\n  print 3\n"
+	src := "var items = [\n\t\"меч\",\n\t\"щит\",   # комментарий\n\t\"лук\"\n]\nwhen start\n\tprint min(\n\t\t1,\n\t\t2\n\t)\n\tprint 3\n"
 	s := mustParse(t, src)
 	l := s.Items[0].(*VarDecl).Value.(*List)
 	if len(l.Elems) != 3 {
@@ -117,29 +117,29 @@ func TestMultilineBrackets(t *testing.T) {
 
 func TestEvents(t *testing.T) {
 	src := `when start
-  hide
+	hide
 when update
-  hide
+	hide
 when key space pressed
-  hide
+	hide
 when key "1" released
-  hide
+	hide
 when key left held
-  hide
+	hide
 when click
-  hide
+	hide
 when touch "coin"
-  hide
+	hide
 when touch Door
-  hide
+	hide
 when stop touching "coin"
-  hide
+	hide
 when message "hit"
-  hide
+	hide
 when every 2 seconds
-  hide
+	hide
 when every 0.5 second
-  hide
+	hide
 `
 	s := mustParse(t, src)
 	want := []struct {
@@ -170,38 +170,38 @@ when every 0.5 second
 
 func TestCommands(t *testing.T) {
 	src := `when start
-  move left by 5
-  move heading by 60 per second avoiding "wall"
-  move to 100, 50
-  slide to 100, 50 in 2 seconds
-  slide to a in b, c in 1 second
-  turn by 90
-  show
-  hide
-  destroy
-  destroy other
-  spawn "Star" at 10, 20
-  var s = spawn "Star" at 10, 20
-  play sound "jump.wav"
-  play music "theme"
-  stop music
-  print "hi"
-  send "hit"
-  send "hit" with 5
-  send "open" to Door
-  send "hit" with 5 to Door
-  wait 2 seconds
-  go to scene "level2"
-  restart scene
-  remember "best" as score
-  add "меч" to items
-  remove "меч" from items
-  clear items
-  sort items
-  shuffle items
-  stop repeating
-  next round
-  heal(20)
+	move left by 5
+	move heading by 60 per second avoiding "wall"
+	move to 100, 50
+	slide to 100, 50 in 2 seconds
+	slide to a in b, c in 1 second
+	turn by 90
+	show
+	hide
+	destroy
+	destroy other
+	spawn "Star" at 10, 20
+	var s = spawn "Star" at 10, 20
+	play sound "jump.wav"
+	play music "theme"
+	stop music
+	print "hi"
+	send "hit"
+	send "hit" with 5
+	send "open" to Door
+	send "hit" with 5 to Door
+	wait 2 seconds
+	go to scene "level2"
+	restart scene
+	remember "best" as score
+	add "меч" to items
+	remove "меч" from items
+	clear items
+	sort items
+	shuffle items
+	stop repeating
+	next round
+	heal(20)
 `
 	s := mustParse(t, src)
 	body := s.Items[0].(*Handler).Body
@@ -228,7 +228,7 @@ func TestCommands(t *testing.T) {
 }
 
 func TestAssignments(t *testing.T) {
-	src := "when start\n  hp = 1\n  hp -= 5\n  hp += 1\n  hp *= 2\n  hp /= 2\n  Hero.hp -= 10\n  items[2] = \"лук\"\n  a.b[1].c = 3\n  self.x = 1\n  other.hp += 1\n  x = y + 1\n"
+	src := "when start\n\thp = 1\n\thp -= 5\n\thp += 1\n\thp *= 2\n\thp /= 2\n\tHero.hp -= 10\n\titems[2] = \"лук\"\n\ta.b[1].c = 3\n\tself.x = 1\n\tother.hp += 1\n\tx = y + 1\n"
 	s := mustParse(t, src)
 	body := s.Items[0].(*Handler).Body
 	ops, targets := []string{}, []string{}
@@ -243,14 +243,14 @@ func TestAssignments(t *testing.T) {
 	if got := strings.Join(targets, " "); got != "hp hp hp hp hp (. Hero hp) (index items 2) (. (index (. a b) 1) c) (. self x) (. other hp) x" {
 		t.Errorf("цели: %s", got)
 	}
-	_, errs := Parse("when start\n  f(1) = 2\n")
+	_, errs := Parse("when start\n\tf(1) = 2\n")
 	if len(errs) != 1 || errs[0].Code != "TD005" {
 		t.Errorf("присваивание вызову: %v", errs)
 	}
 }
 
 func TestTopLevel(t *testing.T) {
-	src := "var speed = 70\nshared coins = 0\nuse \"helpers.tdsl\"\nto heal(amount)\n  hp = amount\nto noargs()\n  show\n"
+	src := "var speed = 70\nshared coins = 0\nuse \"helpers.tdsl\"\nto heal(amount)\n\thp = amount\nto noargs()\n\tshow\n"
 	s := mustParse(t, src)
 	if len(s.Items) != 5 {
 		t.Fatalf("элементов %d", len(s.Items))
@@ -261,14 +261,14 @@ func TestTopLevel(t *testing.T) {
 	if p := s.Items[0].Position(); p.Line != 1 || p.Col != 1 {
 		t.Errorf("позиция: %+v", p)
 	}
-	if p := s.Items[3].(*ActionDef).Body[0].Position(); p.Line != 5 || p.Col != 3 {
+	if p := s.Items[3].(*ActionDef).Body[0].Position(); p.Line != 5 || p.Col != 2 {
 		t.Errorf("позиция тела: %+v", p)
 	}
 }
 
 func TestRecovery(t *testing.T) {
 	// после ошибки в заголовке блок всё равно проверяется
-	_, errs := Parse("when strat\n  pritn 1\nwhen start\n  print 1\n")
+	_, errs := Parse("when strat\n\tpritn 1\nwhen start\n\tprint 1\n")
 	if len(errs) != 2 || errs[0].Line != 1 || errs[1].Line != 2 {
 		t.Errorf("получено %v", errs)
 	}
@@ -278,7 +278,7 @@ func TestRecovery(t *testing.T) {
 		t.Errorf("получено %v", errs)
 	}
 	// else без if, == и мусорные символы
-	for _, src := range []string{"when start\n  else\n    hide\n", "when start\n  if a == 1\n    hide\n", "when start\n  print $\n", "when start\n  x = {\n"} {
+	for _, src := range []string{"when start\n\telse\n\t\thide\n", "when start\n\tif a == 1\n\t\thide\n", "when start\n\tprint $\n", "when start\n\tx = {\n"} {
 		if _, errs := Parse(src); len(errs) == 0 {
 			t.Errorf("%q: ожидалась ошибка", src)
 		}
@@ -286,8 +286,8 @@ func TestRecovery(t *testing.T) {
 }
 
 func TestUnicodeColumns(t *testing.T) {
-	_, errs := Parse("when start\n  print \"Привет\" 5\n")
-	if len(errs) != 1 || errs[0].Col != 18 {
+	_, errs := Parse("when start\n\tprint \"Привет\" 5\n")
+	if len(errs) != 1 || errs[0].Col != 17 {
 		t.Errorf("столбец в символах: %v", errs)
 	}
 }

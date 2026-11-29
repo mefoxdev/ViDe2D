@@ -8,12 +8,16 @@ import (
 // Коды синтаксических ошибок (см. docs/truedsl/errors.md).
 const (
 	CodeIndent      = "TD001" // неверный отступ
-	CodeTab         = "TD002" // табуляция в отступе
+	CodeTab         = "TD002" // пробелы в отступе (отступ только Tab)
 	CodeQuote       = "TD003" // не закрыта кавычка
 	CodeUnknownWord = "TD004" // не знаю это слово
 	CodeExpected    = "TD005" // здесь ожидалось другое
 	CodeBracket     = "TD006" // не закрыта скобка
 )
+
+// TabWidth — на сколько колонок редактор и Error.Format рисуют символ табуляции.
+// Столбцы ошибок (Col, EndCol) считаются в символах: Tab — один символ.
+const TabWidth = 2
 
 // Error — синтаксическая ошибка. Col и EndCol — столбцы (с единицы, в символах);
 // EndCol стоит сразу за последним подчёркиваемым символом.
@@ -25,6 +29,9 @@ type Error struct {
 	EndCol  int
 	Message string
 	Hint    string // необязательная подсказка, например «Может быть, вы хотели «right»?»
+	// Warning — предупреждение: скрипт запускается и с ним (редактор показывает его
+	// мягче, компилятор кладёт в Program.Warnings).
+	Warning bool
 }
 
 // Error реализует интерфейс error: короткая однострочная запись.
@@ -46,15 +53,18 @@ func (e *Error) Format(src string) string {
 		fmt.Fprintf(&b, "Проблема в строке %d (%s):\n\n", e.Line, e.Code)
 	}
 	if line, ok := sourceLine(src, e.Line); ok {
-		line = strings.ReplaceAll(line, "\t", " ")
-		n := e.EndCol - e.Col
-		if max := len([]rune(line)) + 1 - e.Col; n > max {
+		// Столбцы считаются в символах, а Tab на экране шире: переводим их в экранные.
+		rs := []rune(line)
+		from, to := visualCol(rs, e.Col-1), visualCol(rs, max(e.EndCol-1, e.Col))
+		line = strings.ReplaceAll(line, "\t", strings.Repeat(" ", TabWidth))
+		n := to - from
+		if max := len([]rune(line)) + 1 - from; n > max {
 			n = max
 		}
 		if n < 1 {
 			n = 1
 		}
-		pad := e.Col - 1
+		pad := from
 		if pad < 0 {
 			pad = 0
 		}
@@ -155,4 +165,17 @@ func didYouMean(word string) string {
 		return ""
 	}
 	return "Может быть, вы хотели «" + word + "»?"
+}
+
+// visualCol переводит столбец в символах (с нуля) в экранный столбец: Tab занимает TabWidth.
+func visualCol(r []rune, col int) int {
+	v := 0
+	for i := 0; i < col; i++ {
+		if i < len(r) && r[i] == '\t' {
+			v += TabWidth
+		} else {
+			v++
+		}
+	}
+	return v
 }

@@ -396,12 +396,43 @@ func (p *parser) parseActionDef() *ActionDef {
 	return def
 }
 
-var eventWords = []string{"start", "update", "key", "click", "touch", "stop", "message", "every"}
+var eventWords = []string{"start", "update", "key", "click", "touch", "stop", "message", "every", "collide", "press", "changed", "focus", "blur", "submit", "closed", "confirmed", "context", "item"}
 
 func (p *parser) parseHandler() *Handler {
 	t := p.next()
 	h := &Handler{Pos: t.pos()}
 	ev := p.tok()
+	if ev.is(tName, "collide") { // a plain name, like «touching»: it is not reserved
+		p.next()
+		h.Event = EventCollide
+		h.Arg = p.parseExpr()
+		p.endStmt()
+		h.Body = p.parseBlock()
+		return h
+	}
+	if ev.kind == tName {
+		// события интерфейса — обычные имена, как «collide»
+		name := ""
+		switch ev.text {
+		case "press", "changed", "focus", "blur", "submit", "closed", "confirmed", "context":
+			p.next()
+			name = ev.text
+		case "item":
+			p.next()
+			n := p.tok()
+			if n.kind != tName || (n.text != "selected" && n.text != "activated") {
+				p.fail(n, CodeExpected, "После «when item» ожидалось «selected» или «activated»: when item selected.", "")
+			}
+			p.next()
+			name = "item_" + n.text
+		}
+		if name != "" {
+			h.Event, h.Name = EventUI, name
+			p.endStmt()
+			h.Body = p.parseBlock()
+			return h
+		}
+	}
 	if ev.kind != tKeyword {
 		if ev.kind == tName {
 			p.fail(ev, CodeUnknownWord, "Не знаю такого события «"+ev.text+"».", p.wordHint(ev.text, eventWords))
@@ -479,7 +510,7 @@ func (p *parser) parseKeyName() string {
 func (p *parser) parseBlock() []Stmt {
 	if !p.at(tIndent) {
 		prev := p.toks[p.pos-1] // NL заголовка
-		p.report(prev, CodeExpected, "Ожидался блок: следующие строки нужно сдвинуть на 2 пробела.", "")
+		p.report(prev, CodeExpected, "Ожидался блок: следующие строки нужно сдвинуть на один Tab.", "")
 		return nil
 	}
 	p.next()

@@ -152,7 +152,7 @@ func (c *collider) invalidate() { c.valid, c.namesOK = false, false }
 // collChanged says that the content of the world changed: objects came or went.
 // Everything is rebuilt by the next query (the rebuild is charged to the
 // script that makes it, see takeWork).
-func (w *World) collChanged() { w.coll.invalidate() }
+func (w *World) collChanged() { w.coll.invalidate(); w.bodies.invalidate() }
 
 // takeWork returns the work done outside the queries themselves (rebuilding
 // the index, recomputing the boxes of groups) since the last call, for the
@@ -180,6 +180,9 @@ func (w *World) geoChanged(e *Entity, subtree bool) {
 	for p := e.Parent; p != nil; p = p.Parent {
 		p.bbOK = false
 	}
+	if w.bodies.valid {
+		w.queueBodies(e, subtree)
+	}
 	if !w.coll.valid {
 		return
 	}
@@ -195,6 +198,24 @@ func (w *World) geoChanged(e *Entity, subtree bool) {
 	}
 	for p := e.Parent; p != nil; p = p.Parent {
 		w.queueMoved(p)
+	}
+}
+
+// queueBodies marks the bodies whose shape follows e (e itself, its subtree,
+// its ancestors) for re-indexing.
+func (w *World) queueBodies(e *Entity, subtree bool) {
+	w.queueBody(e)
+	if subtree {
+		stack := append([]*Entity(nil), e.Children...)
+		for len(stack) > 0 {
+			x := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			w.queueBody(x)
+			stack = append(stack, x.Children...)
+		}
+	}
+	for p := e.Parent; p != nil; p = p.Parent {
+		w.queueBody(p)
 	}
 }
 
@@ -496,6 +517,7 @@ func (w *World) distanceBetween(a, b *Entity) float64 {
 // place (a script that changes a tag in a loop must not make the next query
 // rebuild everything); the work is charged to the frame.
 func (w *World) retag(e *Entity, tags []string) {
+	defer w.refreshKind(e)
 	c := &w.coll
 	if !c.valid || e.pending || e.Dead {
 		e.Tags = tags

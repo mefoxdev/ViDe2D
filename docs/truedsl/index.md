@@ -14,12 +14,12 @@ TrueDSL (сокращённо **TDSL**, файлы `.tdsl`) — язык про�
 var speed = 80
 
 when key right held
-  move right by speed per second
+	move right by speed per second
 
 when touch "coin"
-  destroy other
-  play sound "coin.wav"
-  send "coin collected"
+	destroy other
+	play sound "coin.wav"
+	send "coin collected"
 ```
 
 Прочитайте вслух: «Когда зажата клавиша вправо — двигайся вправо со скоростью speed в секунду. Когда коснулся монеты — удали её, проиграй звук и сообщи, что монета собрана».
@@ -56,6 +56,7 @@ when touch "coin"
 | [Справочник](reference.md) | точное описание языка и грамматика |
 | [Безопасность](safety.md) | что скрипт может и не может; лимиты |
 | [Ошибки](errors.md) | как выглядят сообщения и что значат коды |
+| [Интерфейс](../ui.md) | кнопки, поля, списки, окна и их события в TrueDSL |
 
 ## Путь обучения
 

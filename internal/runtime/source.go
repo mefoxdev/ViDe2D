@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/vide2d/vide-studio/internal/project"
-	"github.com/vide2d/vide-studio/internal/projfs"
-	"github.com/vide2d/vide-studio/internal/scene"
+	"github.com/mefoxdev/vide-formats/project"
+	"github.com/mefoxdev/vide-formats/projfs"
+	"github.com/mefoxdev/vide-formats/scene"
 )
 
 // Limits for what a project may make the runtime do.
@@ -68,3 +68,10 @@ func (s *Source) readDoc(rel string) (*scene.Scene, error) {
 // OpenFile opens the project file rel for reading with the same rules as
 // SafeFile, checking and opening in one step.
 func (s *Source) OpenFile(rel string) (*os.File, error) { return projfs.OpenFile(s.Root, rel) }
+
+// ReadFile reads the project file rel (at most max bytes) with the same rules
+// as OpenFile. It makes Source a uispec.FS, so the UI loads its themes, fonts
+// and images through the same safe path as everything else.
+func (s *Source) ReadFile(rel string, max int64) ([]byte, error) {
+	return projfs.ReadFile(s.Root, rel, max)
+}

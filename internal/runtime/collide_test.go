@@ -127,9 +127,9 @@ func TestTouchingBoxRules(t *testing.T) {
 func TestTagChangeAndDestroyUpdateTheIndex(t *testing.T) {
 	w, _, sink := (&proj{
 		scripts: map[string]string{"a": `when key space pressed
-  tag = "other"
+	tag = "other"
 when key enter pressed
-  print "n {count("x")} {touching("x")}"
+	print "n {count("x")} {touching("x")}"
 `},
 		specs: []spec{
 			{name: "a", x: 0, y: 0, w: 10, h: 10, script: "a", tag: "x"},
@@ -162,7 +162,7 @@ when key enter pressed
 // A script that asks for touches in a huge crowd is held back by the step budget,
 // not by the machine: the work of every query is charged.
 func TestCollisionQueriesAreChargedToTheBudget(t *testing.T) {
-	p := &proj{scripts: map[string]string{"q": "when update\n  repeat 50 times\n    var a = all(\"t\")\n"}}
+	p := &proj{scripts: map[string]string{"q": "when update\n\trepeat 50 times\n\t\tvar a = all(\"t\")\n"}}
 	p.specs = append(p.specs, spec{name: "q", node: true, script: "q"})
 	for i := 0; i < 2000; i++ {
 		p.specs = append(p.specs, spec{name: fmt.Sprint("t", i), x: i % 100 * 20, y: i / 100 * 20, w: 10, h: 10, tag: "t"})
@@ -171,7 +171,7 @@ func TestCollisionQueriesAreChargedToTheBudget(t *testing.T) {
 	steps(t, w, 1)
 	// 50 lists of 2000 items cost 50 * (2000/4 + 2000/16) steps: well within the frame, no error
 	mustNoErrors(t, sink)
-	p.scripts["q"] = "when update\n  repeat 5000 times\n    var a = all(\"t\")\n"
+	p.scripts["q"] = "when update\n\trepeat 5000 times\n\t\tvar a = all(\"t\")\n"
 	w, _, sink = p.load(t)
 	steps(t, w, 1)
 	if sink.count("TD401") == 0 {
@@ -180,7 +180,7 @@ func TestCollisionQueriesAreChargedToTheBudget(t *testing.T) {
 }
 
 func TestManyTouchersStayWithinBudget(t *testing.T) {
-	p := &proj{scripts: map[string]string{"m": "when update\n  x += 1\nwhen touch \"w\"\n  y += 0\n"}}
+	p := &proj{scripts: map[string]string{"m": "when update\n\tx += 1\nwhen touch \"w\"\n\ty += 0\n"}}
 	for i := 0; i < 400; i++ {
 		p.specs = append(p.specs, spec{name: fmt.Sprint("m", i), x: i * 3 % 600, y: i / 200 * 30, w: 10, h: 10, script: "m"})
 	}

@@ -29,12 +29,16 @@ const (
 	PropName
 	PropText
 	PropFontSize
+	PropOnFloor   // read-only: the last "move and slide" was stopped by a floor
+	PropOnWall    // read-only: ... by a wall
+	PropOnCeiling // read-only: ... by a ceiling
 )
 
 var propByName = map[string]Prop{
 	"x": PropX, "y": PropY, "width": PropWidth, "height": PropHeight, "angle": PropAngle,
 	"visible": PropVisible, "image": PropImage, "tint": PropTint, "flip": PropFlip,
 	"layer": PropLayer, "tag": PropTag, "name": PropName, "text": PropText, "font_size": PropFontSize,
+	"on_floor": PropOnFloor, "on_wall": PropOnWall, "on_ceiling": PropOnCeiling,
 }
 
 // propKind is the type each property holds.
@@ -42,6 +46,65 @@ var propKind = [...]Kind{
 	PropX: KNum, PropY: KNum, PropWidth: KNum, PropHeight: KNum, PropAngle: KNum,
 	PropVisible: KBool, PropImage: KText, PropTint: KText, PropFlip: KBool,
 	PropLayer: KNum, PropTag: KText, PropName: KText, PropText: KText, PropFontSize: KNum,
+	PropOnFloor: KBool, PropOnWall: KBool, PropOnCeiling: KBool,
+}
+
+// Soft properties belong to UI nodes (docs/ui.md). They are only reachable
+// through a dot ("self.value", "list.items"), never as bare names, and they
+// give way to a script variable of the same name on objects that are not UI
+// nodes: "Door.value" still reads the variable "value" of Door's script.
+const softBase Prop = 100
+
+// The soft properties.
+const (
+	PropValue Prop = softBase + iota
+	PropChecked
+	PropDisabled
+	PropSelected
+	PropFocused
+	PropHovered
+	PropScroll
+	PropScrollTo
+	PropPlaceholder
+	PropTooltip
+	PropItems
+	PropVariant
+	PropTheme
+	PropCurrent
+	PropPrefix
+	PropSuffix
+	PropGroup
+	PropSplit
+	propSoftEnd
+)
+
+var softByName = map[string]Prop{
+	"value": PropValue, "checked": PropChecked, "disabled": PropDisabled, "selected": PropSelected,
+	"focused": PropFocused, "hovered": PropHovered, "scroll": PropScroll, "scroll_to": PropScrollTo,
+	"placeholder": PropPlaceholder, "tooltip": PropTooltip, "items": PropItems, "variant": PropVariant, "theme": PropTheme,
+	"current": PropCurrent, "prefix": PropPrefix, "suffix": PropSuffix, "group": PropGroup, "split": PropSplit,
+}
+
+var softKind = map[Prop]Kind{
+	PropValue: KNum, PropChecked: KBool, PropDisabled: KBool, PropSelected: KNum, PropFocused: KBool,
+	PropHovered: KBool, PropScroll: KNum, PropScrollTo: KNum, PropPlaceholder: KText, PropTooltip: KText,
+	PropItems: KList, PropVariant: KText, PropTheme: KText,
+	PropCurrent: KNum, PropPrefix: KText, PropSuffix: KText, PropGroup: KText, PropSplit: KNum,
+}
+
+// IsSoft reports whether p is a soft (UI) property.
+func (p Prop) IsSoft() bool { return p >= softBase && p < propSoftEnd }
+
+// UIHost is an optional part of a Host: the UI nodes of the world. A world
+// without UI does not implement it, and the UI events never fire.
+type UIHost interface {
+	// IsUI reports whether the object is a UI node (soft properties apply).
+	IsUI(obj ObjID) bool
+	// UIEvent reports whether the named event (tdsl.UIEventNames) happened to
+	// the node in the current step; each event is seen by exactly one step.
+	UIEvent(obj ObjID, name string) bool
+	// Toast shows a short non-blocking message ("show toast ...").
+	Toast(text string) error
 }
 
 // Starter is an optional part of a Host: it creates (and initializes) the
@@ -108,6 +171,14 @@ type Host interface {
 	// MoveAvoiding moves self by (dx, dy) but stops flush against the first
 	// object carrying tag.
 	MoveAvoiding(self ObjID, dx, dy float64, tag string) (work int, err error)
+	// MoveSlide moves self by (dx, dy) as a physics body: blocked by solid
+	// bodies, sliding along them (docs/physics.md). It records on_floor, on_wall
+	// and on_ceiling. A host without bodies may move the object plainly.
+	MoveSlide(self ObjID, dx, dy float64) (work int, err error)
+	// Colliding lists the objects that are in solid contact with self and are
+	// meant by the collision rule (docs/physics.md), in scene order, appending
+	// to buf[:0]. It is what "when collide" watches.
+	Colliding(self ObjID, rule string, buf []ObjID) (ids []ObjID, work int, err error)
 	// Spawn creates a copy of the template at world position (x, y). The new
 	// object joins the world at the end of the frame. It returns the number of
 	// objects created, for the step budget.
@@ -188,6 +259,10 @@ func (NoWorld) Touching(ObjID, Target, Dir, bool) (bool, int, error) {
 }
 func (NoWorld) Overlapping(ObjID, Target, []ObjID) ([]ObjID, int, error)  { return nil, 0, nil }
 func (NoWorld) MoveAvoiding(ObjID, float64, float64, string) (int, error) { return 0, nil }
+func (NoWorld) MoveSlide(ObjID, float64, float64) (int, error)            { return 0, nil }
+func (NoWorld) Colliding(_ ObjID, _ string, buf []ObjID) ([]ObjID, int, error) {
+	return buf, 0, nil
+}
 func (NoWorld) Spawn(string, float64, float64) (ObjID, int, error) {
 	return 0, 0, &HostError{Code: CodeUnsupported, Message: "В этом мире нельзя создавать объекты."}
 }

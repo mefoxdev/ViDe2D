@@ -13,6 +13,7 @@ type HandlerInfo struct {
 	Event     tdsl.EventKind
 	Key       string        // for EventKey
 	State     tdsl.KeyState // for EventKey
+	UIName    string        // for EventUI: the name from tdsl.UIEventNames
 	Desc      string        // "when key space pressed", used in error messages
 	Line      int           // source line of the "when"
 	Supported bool          // false: the event does not exist in this version; the handler never runs
@@ -87,13 +88,31 @@ func CompileSource(file, src string, env *tdsl.Env) (*Program, []*tdsl.Error) {
 	if len(errs) == 0 {
 		errs = tdsl.Check(s, env)
 	}
+	errs, warns := splitWarnings(file, errs)
 	if len(errs) > 0 {
 		for _, e := range errs {
 			e.File = file
 		}
 		return nil, errs
 	}
-	return Compile(file, src, s), nil
+	p := Compile(file, src, s)
+	p.Warnings = append(p.Warnings, warns...)
+	return p, nil
+}
+
+// splitWarnings separates the checker's warnings (they do not stop a script)
+// from its errors; the warnings come back as text for Program.Warnings.
+func splitWarnings(file string, errs []*tdsl.Error) ([]*tdsl.Error, []string) {
+	var hard []*tdsl.Error
+	var warns []string
+	for _, e := range errs {
+		if e.Warning {
+			warns = append(warns, fmt.Sprintf("%s, строка %d: %s", file, e.Line, e.Message))
+		} else {
+			hard = append(hard, e)
+		}
+	}
+	return hard, warns
 }
 
 // Loader reads the script named in a "use" line (the path as written there).
@@ -111,6 +130,7 @@ func CompileSourceLibs(file, src string, env *tdsl.Env, load Loader) (*Program, 
 	if len(errs) == 0 {
 		errs = tdsl.Check(s, env)
 	}
+	errs, warns := splitWarnings(file, errs)
 	if len(errs) > 0 {
 		for _, e := range errs {
 			e.File = file
@@ -118,7 +138,6 @@ func CompileSourceLibs(file, src string, env *tdsl.Env, load Loader) (*Program, 
 		return nil, errs
 	}
 	var libs []Lib
-	var warns []string
 	seen := map[string]bool{}
 	for _, it := range s.Items {
 		u, ok := it.(*tdsl.UseDecl)
@@ -137,7 +156,7 @@ func CompileSourceLibs(file, src string, env *tdsl.Env, load Loader) (*Program, 
 		}
 		lscript, lerrs := tdsl.Parse(ls)
 		if len(lerrs) == 0 {
-			lerrs = tdsl.Check(lscript, env)
+			lerrs, _ = splitWarnings(lf, tdsl.Check(lscript, env))
 		}
 		if len(lerrs) > 0 {
 			e := lerrs[0]
@@ -260,7 +279,7 @@ func (c *compiler) addAction(n *tdsl.ActionDef, lib *Lib) {
 }
 
 func (c *compiler) handler(h *tdsl.Handler) {
-	info := HandlerInfo{Event: h.Event, Key: h.Key, State: h.State, Line: h.Line, Supported: true}
+	info := HandlerInfo{Event: h.Event, Key: h.Key, State: h.State, UIName: h.Name, Line: h.Line, Supported: true}
 	switch h.Event {
 	case tdsl.EventStart:
 		info.Desc = "when start"
@@ -280,8 +299,12 @@ func (c *compiler) handler(h *tdsl.Handler) {
 		info.Desc = "when touch " + h.Arg.String()
 	case tdsl.EventStopTouching:
 		info.Desc = "when stop touching " + h.Arg.String()
+	case tdsl.EventCollide:
+		info.Desc = "when collide " + h.Arg.String()
 	case tdsl.EventMessage:
 		info.Desc = "when message " + h.Arg.String()
+	case tdsl.EventUI:
+		info.Desc = "when " + strings.ReplaceAll(h.Name, "_", " ")
 	}
 	// The body of an unsupported handler is still compiled: it is the
 	// documentation of what would run, and it keeps the compiler total.
@@ -296,7 +319,7 @@ func (c *compiler) handler(h *tdsl.Handler) {
 		c.emit(exprSpan(h.Arg), OpReturn, 0, 0)
 		c.end(h.Pos)
 	}
-	if (h.Event == tdsl.EventTouch || h.Event == tdsl.EventStopTouching || h.Event == tdsl.EventMessage) && h.Arg != nil {
+	if (h.Event == tdsl.EventTouch || h.Event == tdsl.EventStopTouching || h.Event == tdsl.EventCollide || h.Event == tdsl.EventMessage) && h.Arg != nil {
 		if txt, ok := h.Arg.(*tdsl.Text); ok {
 			if lit, ok := txt.Literal(); ok {
 				info.argText, info.argConst = lit, true
@@ -598,6 +621,10 @@ func (c *compiler) stmt(s tdsl.Stmt) {
 			return
 		}
 		c.emit(sp, OpMove, 0, 0)
+	case *tdsl.MoveSlide:
+		c.expr(n.X)
+		c.expr(n.Y)
+		c.emit(spanAt(n.Pos, 4), OpMoveSlide, 0, 0)
 	case *tdsl.MoveTo:
 		c.expr(n.X)
 		c.expr(n.Y)
@@ -622,6 +649,9 @@ func (c *compiler) stmt(s tdsl.Stmt) {
 			c.expr(n.Target)
 		}
 		c.emit(sp, OpDestroy, 0, 0)
+	case *tdsl.Toast:
+		c.expr(n.Text)
+		c.emit(spanAt(n.Pos, 4), OpToast, 0, 0)
 	case *tdsl.Print:
 		c.expr(n.Value)
 		c.emit(spanAt(n.Pos, 5), OpPrint, 0, 0)
@@ -847,13 +877,13 @@ func (c *compiler) assign(n *tdsl.Assign) {
 		c.expr(t.X)
 		if compound {
 			c.emit(tsp, OpDup, 0, 0)
-			c.emit(tsp, OpMember, c.constString(t.Name), int(propByName[t.Name]))
+			c.emit(tsp, OpMember, c.constString(t.Name), int(memberProp(t.Name)))
 		}
 		c.expr(n.Value)
 		if compound {
 			c.emit(whole, op, 0, 0)
 		}
-		c.emit(tsp, OpSetMember, c.constString(t.Name), int(propByName[t.Name]))
+		c.emit(tsp, OpSetMember, c.constString(t.Name), int(memberProp(t.Name)))
 	case *tdsl.Index:
 		tsp := exprSpan(t)
 		name := -1
@@ -959,7 +989,7 @@ func (c *compiler) expr(e tdsl.Expr) {
 			return
 		}
 		c.expr(n.X)
-		c.emit(sp, OpMember, c.constString(n.Name), int(propByName[n.Name]))
+		c.emit(sp, OpMember, c.constString(n.Name), int(memberProp(n.Name)))
 	case *tdsl.Index:
 		name := -1
 		if id, ok := n.X.(*tdsl.Ident); ok {
@@ -1044,4 +1074,13 @@ func (c *compiler) call(n *tdsl.Call, sp Span) {
 		return
 	}
 	c.mistake(nameSp, CodeUnknownName, "Я не знаю команды или функции «"+n.Name+"».")
+}
+
+// memberProp is the property a ".name" refers to: a hard property, a soft (UI)
+// property, or PropNone for a variable of the other object.
+func memberProp(name string) Prop {
+	if p, ok := propByName[name]; ok {
+		return p
+	}
+	return softByName[name]
 }

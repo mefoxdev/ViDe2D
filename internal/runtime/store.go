@@ -19,7 +19,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/vide2d/vide-studio/internal/projfs"
+	"github.com/mefoxdev/vide-formats/projfs"
 	"github.com/vide2d/vide-studio/internal/tdsl/vm"
 )
 

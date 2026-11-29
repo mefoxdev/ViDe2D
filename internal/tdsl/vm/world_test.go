@@ -41,11 +41,11 @@ func (h *worldHost) engine(t *testing.T, src string) (*Engine, *Instance) {
 func TestTouchEnterExitAndOtherInActions(t *testing.T) {
 	h := newWorldHost()
 	e, in := h.engine(t, `to report(word)
-  print "{word} {other.x}"
+	print "{word} {other.x}"
 when touch "coin"
-  report("in")
+	report("in")
 when stop touching "coin"
-  report("out")
+	report("out")
 `)
 	tag := Target{Tag: "coin"}
 	h.overlap[tag] = []ObjID{2, 3}
@@ -75,7 +75,7 @@ when stop touching "coin"
 
 func TestTouchTargetsFromExpressions(t *testing.T) {
 	h := newWorldHost()
-	e, in := h.engine(t, "var what = \"a\"\nwhen touch what\n  print \"got\"\nwhen touch Door\n  print \"door\"\n")
+	e, in := h.engine(t, "var what = \"a\"\nwhen touch what\n\tprint \"got\"\nwhen touch Door\n\tprint \"door\"\n")
 	h.overlap[Target{Tag: "a"}] = []ObjID{2}
 	h.overlap[Target{Obj: 4, HasObj: true}] = []ObjID{4}
 	step(e, in)
@@ -83,7 +83,7 @@ func TestTouchTargetsFromExpressions(t *testing.T) {
 		t.Fatalf("logs %v", h.logs)
 	}
 	// a number is not a target
-	e2, in2 := h.engine(t, "var what = pick([5])\nwhen touch what\n  print \"x\"\n")
+	e2, in2 := h.engine(t, "var what = pick([5])\nwhen touch what\n\tprint \"x\"\n")
 	if errs := step(e2, in2); len(errs) != 1 || errs[0].Code != CodeWrongType {
 		t.Fatalf("errors %v", errs)
 	}
@@ -93,16 +93,16 @@ func TestMessagesOrderLimitsAndBacklog(t *testing.T) {
 	h := newWorldHost()
 	e, in := h.engine(t, `var seen = ""
 when message "a"
-  seen = seen + "a{value}"
+	seen = seen + "a{value}"
 when message "b"
-  seen = seen + "b"
-  send "a" with 9
+	seen = seen + "b"
+	send "a" with 9
 when start
-  send "a" with 1
-  send "b"
-  send "a" with 2
+	send "a" with 1
+	send "b"
+	send "a" with 2
 when every 1 seconds
-  print seen
+	print seen
 `)
 	errs := step(e, in)
 	if len(errs) != 0 {
@@ -122,7 +122,7 @@ when every 1 seconds
 
 	// the per-frame limit
 	h = newWorldHost()
-	e, in = h.engine(t, "when update\n  repeat 1500 times\n    send \"x\"\n")
+	e, in = h.engine(t, "when update\n\trepeat 1500 times\n\t\tsend \"x\"\n")
 	errs = step(e, in)
 	if len(errs) != 1 || errs[0].Code != CodeTooBig || !strings.Contains(errs[0].Message, "1000") {
 		t.Fatalf("errors %v", errs)
@@ -133,7 +133,7 @@ when every 1 seconds
 
 	// the budget runs out in the middle of delivery: the rest stays queued, in order
 	h = newWorldHost()
-	e, in = h.engine(t, "var seen = \"\"\nwhen message \"m\"\n  seen = seen + \"{value}\"\nwhen start\n  for each i in 1 to 5\n    send \"m\" with i\n")
+	e, in = h.engine(t, "var seen = \"\"\nwhen message \"m\"\n\tseen = seen + \"{value}\"\nwhen start\n\tfor each i in 1 to 5\n\t\tsend \"m\" with i\n")
 	e.BeginFrame()
 	in.RunPhase(PhaseInit)
 	in.RunPhase(PhaseStart)
@@ -150,7 +150,7 @@ when every 1 seconds
 
 	// the backlog limit
 	h = newWorldHost()
-	e, in = h.engine(t, "when update\n  send \"x\"\n")
+	e, in = h.engine(t, "when update\n\tsend \"x\"\n")
 	e.Limits.Backlog = 3
 	e.BeginFrame()
 	e.queue = append(e.queue, Message{Text: "old"}, Message{Text: "old"}) // nobody delivers these
@@ -165,8 +165,8 @@ when every 1 seconds
 
 func TestSendToAnObject(t *testing.T) {
 	h := newWorldHost()
-	e, in := h.engine(t, "when start\n  send \"hi\" to Door\n  send \"hi\" to nothing\n")
-	e2in := e.NewInstance(compile(t, "when message \"hi\"\n  print \"door got hi\"\n"), 4)
+	e, in := h.engine(t, "when start\n\tsend \"hi\" to Door\n\tsend \"hi\" to nothing\n")
+	e2in := e.NewInstance(compile(t, "when message \"hi\"\n\tprint \"door got hi\"\n"), 4)
 	_ = e2in
 	errs := step(e, in)
 	if len(errs) != 1 || errs[0].Code != CodeGone {
@@ -182,7 +182,7 @@ func TestSharedIsCreatedOnceByTheFirstDeclarer(t *testing.T) {
 	h := newWorldHost()
 	e := NewEngine(h)
 	p1 := compile(t, "shared total = 5 + 5\nshared list = [1]\n")
-	p2 := compile(t, "shared total = 99\nwhen start\n  total += 1\n  add 2 to list\n  print \"{total} {list}\"\n")
+	p2 := compile(t, "shared total = 99\nwhen start\n\ttotal += 1\n\tadd 2 to list\n\tprint \"{total} {list}\"\n")
 	if errs := e.RegisterProgram(p1); len(errs) != 0 {
 		t.Fatal(errs)
 	}
@@ -196,7 +196,7 @@ func TestSharedIsCreatedOnceByTheFirstDeclarer(t *testing.T) {
 		t.Fatalf("logs %v", h.logs)
 	}
 	// assigning to a name that is neither a shared variable nor a variable fails
-	in2 := e.NewInstance(compile(t, "when start\n  nope = 1\n"), 2)
+	in2 := e.NewInstance(compile(t, "when start\n\tnope = 1\n"), 2)
 	if errs := step(e, in2); len(errs) != 1 || errs[0].Code != CodeUnknownName {
 		t.Fatalf("errors %v", errs)
 	}
@@ -213,8 +213,8 @@ func TestSharedIsCreatedOnceByTheFirstDeclarer(t *testing.T) {
 func TestObjectVariablesOfOtherInstances(t *testing.T) {
 	h := newWorldHost()
 	e := NewEngine(h)
-	hero := e.NewInstance(compile(t, "var hp = 100\nwhen update\n  print hp\n"), 4) // Door is object 4
-	e.NewInstance(compile(t, "when update\n  Door.hp -= 30\n  print Door.hp\n  print Door.zip\n"), 1)
+	hero := e.NewInstance(compile(t, "var hp = 100\nwhen update\n\tprint hp\n"), 4) // Door is object 4
+	e.NewInstance(compile(t, "when update\n\tDoor.hp -= 30\n\tprint Door.hp\n\tprint Door.zip\n"), 1)
 	step(e, hero)
 	if v, _ := hero.Global("hp"); v.N != 100 { // the hero's own start-up: initialised in its first frame
 		t.Fatalf("hp %v", v)
@@ -236,7 +236,7 @@ func TestObjectVariablesOfOtherInstances(t *testing.T) {
 
 func TestSpawnAndFindThroughHost(t *testing.T) {
 	h := newWorldHost()
-	e, in := h.engine(t, "when start\n  var s = spawn \"Star\" at 1, 2\n  print exists(s)\n  var t = spawn Star at 100000000000, 0\n")
+	e, in := h.engine(t, "when start\n\tvar s = spawn \"Star\" at 1, 2\n\tprint exists(s)\n\tvar t = spawn Star at 100000000000, 0\n")
 	errs := step(e, in)
 	if len(errs) != 1 || errs[0].Code != CodeWrongType { // 1e10 is out of range; the first spawn worked
 		t.Fatalf("errors %v", errs)
@@ -247,14 +247,14 @@ func TestSpawnAndFindThroughHost(t *testing.T) {
 }
 
 func TestLibrariesAreLinkedAndTheirErrorsQuoteTheLibrary(t *testing.T) {
-	lib := "to ping()\n  print \"lib ping\"\n\nto boom()\n  print 1 / 0\n\nto own()\n  print \"from lib\"\n"
+	lib := "to ping()\n\tprint \"lib ping\"\n\nto boom()\n\tprint 1 / 0\n\nto own()\n\tprint \"from lib\"\n"
 	load := func(path string) (string, string, error) {
 		if path == "lib.tdsl" {
 			return "scripts/lib.tdsl", lib, nil
 		}
 		return "", "", fmt.Errorf("no such file")
 	}
-	src := "use \"lib.tdsl\"\nuse \"gone.tdsl\"\nto own()\n  print \"mine\"\nwhen start\n  ping()\n  own()\n  boom()\n"
+	src := "use \"lib.tdsl\"\nuse \"gone.tdsl\"\nto own()\n\tprint \"mine\"\nwhen start\n\tping()\n\town()\n\tboom()\n"
 	p, errs := CompileSourceLibs("a.tdsl", src, nil, load)
 	if len(errs) != 0 {
 		t.Fatal(errs)
@@ -273,7 +273,7 @@ func TestLibrariesAreLinkedAndTheirErrorsQuoteTheLibrary(t *testing.T) {
 		t.Fatalf("errors %+v", errs2)
 	}
 	// a command nobody defines is an error when reached, not a crash
-	p2, _ := CompileSourceLibs("b.tdsl", "use \"lib.tdsl\"\nwhen start\n  nothing_here()\n", nil, load)
+	p2, _ := CompileSourceLibs("b.tdsl", "use \"lib.tdsl\"\nwhen start\n\tnothing_here()\n", nil, load)
 	in2 := NewEngine(newHost(60)).NewInstance(p2, 1)
 	e2 := in2.eng
 	if errs := step(e2, in2); len(errs) != 1 || errs[0].Code != CodeUnknownName {
@@ -283,7 +283,7 @@ func TestLibrariesAreLinkedAndTheirErrorsQuoteTheLibrary(t *testing.T) {
 
 func TestMouseAndClick(t *testing.T) {
 	h := newWorldHost()
-	e, in := h.engine(t, "when click\n  print \"click\"\nwhen update\n  print mouse.x + mouse.y\n  print mouse.held\n")
+	e, in := h.engine(t, "when click\n\tprint \"click\"\nwhen update\n\tprint mouse.x + mouse.y\n\tprint mouse.held\n")
 	step(e, in)
 	if strings.Join(h.logs, "|") != "0|no" {
 		t.Fatalf("logs %v", h.logs)
@@ -299,7 +299,7 @@ func TestMouseAndClick(t *testing.T) {
 func TestBroadcastResumesAfterBudgetRunsOut(t *testing.T) {
 	h := newHost(60)
 	e := NewEngine(h)
-	prog := compile(t, "var hits = 0\nvar last = 0\nwhen message \"m\"\n  hits += 1\n  last = value\n")
+	prog := compile(t, "var hits = 0\nvar last = 0\nwhen message \"m\"\n\thits += 1\n\tlast = value\n")
 	var order []*Instance
 	for id := 1; id <= 20; id++ {
 		in := e.NewInstance(prog, ObjID(id))

@@ -151,3 +151,64 @@ func TestActivate(t *testing.T) {
 		t.Fatal("unknown panel activated")
 	}
 }
+
+func TestUnmarshalCompat(t *testing.T) {
+	old := `{"dir":"h","ratio":0.5,"a":{"panels":["scene","viewport","code"]},"b":{"panels":["inspector","console"]}}`
+	req := []PanelID{"scene", "viewport", "code", "inspector", "console", "vimg"}
+	if _, err := Unmarshal([]byte(old), req); err == nil {
+		t.Fatal("strict Unmarshal must still require every panel")
+	}
+	n, err := UnmarshalCompat([]byte(old), req, map[PanelID]PanelID{"vimg": "code"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	leaf := n.FindLeaf("vimg")
+	if leaf == nil || !reflect.DeepEqual(leaf.Panels, []PanelID{"scene", "viewport", "code", "vimg"}) {
+		t.Fatalf("vimg not placed after code: %+v", leaf)
+	}
+	// the anchor is in the middle of a group
+	mid := `{"panels":["scene","code","viewport","inspector","console"]}`
+	n, err = UnmarshalCompat([]byte(mid), req, map[PanelID]PanelID{"vimg": "code"})
+	if err != nil || !reflect.DeepEqual(n.Panels, []PanelID{"scene", "code", "vimg", "viewport", "inspector", "console"}) {
+		t.Fatalf("%v %+v", err, n)
+	}
+	// anchor missing: first group
+	noAnchor := `{"dir":"h","ratio":0.5,"a":{"panels":["scene","viewport"]},"b":{"panels":["inspector","console","code"]}}`
+	n, err = UnmarshalCompat([]byte(noAnchor), req, map[PanelID]PanelID{"vimg": "nothing"})
+	if err != nil || n.FindLeaf("vimg") != n.A {
+		t.Fatal("fallback placement", err)
+	}
+	// a layout that already has it loads unchanged; duplicates are still refused
+	full := `{"panels":["scene","viewport","code","vimg","inspector","console"]}`
+	if _, err := UnmarshalCompat([]byte(full), req, map[PanelID]PanelID{"vimg": "code"}); err != nil {
+		t.Fatal(err)
+	}
+	dup := `{"panels":["scene","viewport","code","vimg","vimg","inspector","console"]}`
+	if _, err := UnmarshalCompat([]byte(dup), req, map[PanelID]PanelID{"vimg": "code"}); err == nil {
+		t.Fatal("duplicate accepted")
+	}
+	// other missing panels are still errors
+	if _, err := UnmarshalCompat([]byte(`{"panels":["scene","viewport","code","inspector"]}`), req, map[PanelID]PanelID{"vimg": "code"}); err == nil {
+		t.Fatal("missing console accepted")
+	}
+}
+
+func TestInsertAfterKeepsActiveTab(t *testing.T) {
+	for active, want := range map[int]string{0: "scene", 1: "code", 2: "viewport", 3: "inspector"} {
+		n := Leaf("scene", "code", "viewport", "inspector")
+		n.Active = active
+		if !n.InsertAfter("vimg", "code") {
+			t.Fatal("insert")
+		}
+		if got := string(n.Panels[n.Active]); got != want {
+			t.Errorf("active %d: now shows %q, want %q (%v)", active, got, want, n.Panels)
+		}
+	}
+	// through UnmarshalCompat: the saved active tab stays the visible one
+	data := `{"panels":["scene","code","viewport","inspector","console"],"active":3}`
+	req := []PanelID{"scene", "viewport", "code", "inspector", "console", "vimg"}
+	n, err := UnmarshalCompat([]byte(data), req, map[PanelID]PanelID{"vimg": "code"})
+	if err != nil || n.Panels[n.Active] != "inspector" {
+		t.Fatalf("%v %+v", err, n)
+	}
+}

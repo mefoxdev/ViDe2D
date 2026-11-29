@@ -9,7 +9,7 @@ import (
 )
 
 func TestNonFiniteAndHugeNumbersNeverReachTheWorld(t *testing.T) {
-	pre := "var v = 10\nrepeat 400 times\n  v *= 10\nvar z = v - v\n"
+	pre := "var v = 10\nrepeat 400 times\n\tv *= 10\nvar z = v - v\n"
 	cases := []string{
 		"x = v", "y = z", "move right by v", "move left by z", "move to v, 0", "move to 0, z",
 		"width = 2000000000", "x = -2000000000", "turn by v", "x += 1000000001",
@@ -27,7 +27,7 @@ func TestNonFiniteAndHugeNumbersNeverReachTheWorld(t *testing.T) {
 	}
 	// large but allowed values pass
 	h := newHost(60)
-	e, in := setup(t, "when start\n  x = 1000000000\n  y = -999999999.5\n", h)
+	e, in := setup(t, "when start\n\tx = 1000000000\n\ty = -999999999.5\n", h)
 	if errs := step(e, in); len(errs) != 0 || h.x() != 1e9 {
 		t.Fatalf("%v", errs)
 	}
@@ -43,8 +43,8 @@ func TestBudgetExhaustedDuringStartupIsDeferredNotLost(t *testing.T) {
 	e := NewEngine(h)
 	e.Limits.HandlerSteps = 1000
 	e.Limits.FrameSteps = 1000
-	hog := e.NewInstance(compile(t, "when update\n  while yes\n    x += 1\n"), 1)
-	src := "var a = 7\nwhen start\n  print \"s1\"\nwhen start\n  print \"s2\"\nwhen every 1 seconds\n  y += 1\n"
+	hog := e.NewInstance(compile(t, "when update\n\twhile yes\n\t\tx += 1\n"), 1)
+	src := "var a = 7\nwhen start\n\tprint \"s1\"\nwhen start\n\tprint \"s2\"\nwhen every 1 seconds\n\ty += 1\n"
 	late := e.NewInstance(compile(t, src), 1)
 
 	e.BeginFrame()
@@ -80,12 +80,12 @@ func TestBudgetExhaustedInTheMiddleOfInitializers(t *testing.T) {
 var b = tally(20)
 var c = tally(20)
 to tally(n)
-  var i = 0
-  while i < n
-    i += 1
-  return i
+	var i = 0
+	while i < n
+		i += 1
+	return i
 when start
-  print "{a} {b} {c}"
+	print "{a} {b} {c}"
 `
 	in := e.NewInstance(compile(t, src), 1)
 	var errs []*Error
@@ -106,12 +106,12 @@ func TestBigOperationsArePaidForInSteps(t *testing.T) {
 	}
 	text := strings.Repeat("a", 9000)
 	cases := map[string]string{
-		"in":     "to probe(l)\n  repeat 100 times\n    if 0 in l\n      return 1\n",
-		"sort":   "to probe(l)\n  sort l\n  sort l\n  sort l\n  sort l\n  sort l\n  sort l\n",
-		"remove": "to probe(l)\n  repeat 100 times\n    remove 0 from l\n",
-		"text":   "to probe(l)\n  var t = \"" + text + "\"\n  repeat 100 times\n    if \"b\" in t\n      return 1\n",
-		"concat": "to probe(l)\n  var t = \"" + text + "\"\n  repeat 100 times\n    var u = t + \"b\"\n",
-		"length": "to probe(l)\n  var t = \"" + text + "\"\n  repeat 100 times\n    var n = t.length\n",
+		"in":     "to probe(l)\n\trepeat 100 times\n\t\tif 0 in l\n\t\t\treturn 1\n",
+		"sort":   "to probe(l)\n\tsort l\n\tsort l\n\tsort l\n\tsort l\n\tsort l\n\tsort l\n",
+		"remove": "to probe(l)\n\trepeat 100 times\n\t\tremove 0 from l\n",
+		"text":   "to probe(l)\n\tvar t = \"" + text + "\"\n\trepeat 100 times\n\t\tif \"b\" in t\n\t\t\treturn 1\n",
+		"concat": "to probe(l)\n\tvar t = \"" + text + "\"\n\trepeat 100 times\n\t\tvar u = t + \"b\"\n",
+		"length": "to probe(l)\n\tvar t = \"" + text + "\"\n\trepeat 100 times\n\t\tvar n = t.length\n",
 	}
 	for name, src := range cases {
 		h := newHost(60)
@@ -123,7 +123,7 @@ func TestBigOperationsArePaidForInSteps(t *testing.T) {
 	}
 	// comparing two long, equal, distinct lists is paid for as well
 	big2 := &List{Items: append([]Value(nil), big.Items...)}
-	_, in := setup(t, "to probe(a, b)\n  repeat 100 times\n    var r = a is b\n", newHost(60))
+	_, in := setup(t, "to probe(a, b)\n\trepeat 100 times\n\t\tvar r = a is b\n", newHost(60))
 	if _, err := in.Call("probe", ListValue(big), ListValue(big2)); err == nil || err.Code != "TD401" {
 		t.Errorf("equality: %v", err)
 	}
@@ -141,7 +141,7 @@ func TestCycleCheckIsALimitErrorNotAFalseAccusation(t *testing.T) {
 		deep = NewList(deep)
 	}
 	h := newHost(60)
-	_, in := setup(t, "to probe(target, item)\n  add item to target\n", h)
+	_, in := setup(t, "to probe(target, item)\n\tadd item to target\n", h)
 	_, err := in.Call("probe", NewList(), deep)
 	if err == nil || err.Code != "TD402" || strings.Contains(err.Message, "в самого себя") || !strings.Contains(err.Message, "вложенность") {
 		t.Fatalf("%v", err)
@@ -159,7 +159,7 @@ func TestCycleCheckIsALimitErrorNotAFalseAccusation(t *testing.T) {
 
 func TestPanicInsideTheVMBecomesAnErrorAndTheGameGoesOn(t *testing.T) {
 	h := newHost(60)
-	e, in := setup(t, "when update\n  x += 1\nwhen update\n  y += 1\nwhen start\n  print \"s\"\n", h)
+	e, in := setup(t, "when update\n\tx += 1\nwhen update\n\ty += 1\nwhen start\n\tprint \"s\"\n", h)
 	step(e, in)
 	// corrupt the first handler: a local slot that does not exist
 	hd := &in.prog.Handlers[0]
@@ -194,7 +194,7 @@ func TestPanicInsideTheVMBecomesAnErrorAndTheGameGoesOn(t *testing.T) {
 
 func TestPrintIsLimitedAndTruncated(t *testing.T) {
 	h := newHost(60)
-	e, in := setup(t, "when update\n  repeat 1001 times\n    print \"m\"\n", h)
+	e, in := setup(t, "when update\n\trepeat 1001 times\n\t\tprint \"m\"\n", h)
 	errs := step(e, in)
 	if len(h.logs) != 1000 || len(errs) != 1 || errs[0].Code != "TD402" || !strings.Contains(errs[0].Message, "print") {
 		t.Fatalf("logs=%d errs=%v", len(h.logs), errs)
@@ -205,7 +205,7 @@ func TestPrintIsLimitedAndTruncated(t *testing.T) {
 		t.Fatalf("second frame logs=%d", len(h.logs))
 	}
 	h2 := newHost(60)
-	e2, in2 := setup(t, "when start\n  var s = \"ж\"\n  repeat 12 times\n    s = s + s\n  print s\n", h2)
+	e2, in2 := setup(t, "when start\n\tvar s = \"ж\"\n\trepeat 12 times\n\t\ts = s + s\n\tprint s\n", h2)
 	step(e2, in2)
 	if n := len([]rune(h2.logs[0])); n != 1001 || !strings.HasSuffix(h2.logs[0], "…") {
 		t.Fatalf("len=%d", n)
@@ -214,7 +214,7 @@ func TestPrintIsLimitedAndTruncated(t *testing.T) {
 
 func TestSnapshotRestore(t *testing.T) {
 	h := newHost(60)
-	e, in := setup(t, "var items = [1, [2]]\nvar n = 3\nwhen update\n  n += 1\n  add n to items\n", h)
+	e, in := setup(t, "var items = [1, [2]]\nvar n = 3\nwhen update\n\tn += 1\n\tadd n to items\n", h)
 	step(e, in)
 	snap := in.Snapshot()
 	step(e, in)
@@ -235,7 +235,7 @@ func TestSnapshotRestore(t *testing.T) {
 		t.Fatalf("snapshot mutated: %v", v)
 	}
 	// started state came along: no second "when start"
-	other := e.NewInstance(compile(t, "when start\n  print 1\n"), 1)
+	other := e.NewInstance(compile(t, "when start\n\tprint 1\n"), 1)
 	if other.Restore(snap) {
 		t.Fatal("restored a snapshot of another program")
 	}

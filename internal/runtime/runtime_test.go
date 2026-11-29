@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vide2d/vide-studio/internal/scene"
+	"github.com/mefoxdev/vide-formats/scene"
 )
 
 func write(t *testing.T, root, rel, content string) {
@@ -23,9 +23,9 @@ func write(t *testing.T, root, rel, content string) {
 	}
 }
 
-// doc builds a version 5 document of the given type around nodes JSON.
+// doc builds a version 6 document of the given type around nodes JSON.
 func doc(typ, extra, rootKids string) string {
-	return fmt.Sprintf(`{"version":5,"type":%q,%s"scene":{"name":"R","kind":"Node","children":[%s]}}`, typ, extra, rootKids)
+	return fmt.Sprintf(`{"version":6,"type":%q,%s"scene":{"name":"R","kind":"Node","children":[%s]}}`, typ, extra, rootKids)
 }
 
 func sprite(name string, x, y int, extra string) string {

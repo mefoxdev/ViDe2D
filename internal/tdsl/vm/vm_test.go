@@ -81,7 +81,7 @@ func TestExpressions(t *testing.T) {
 func TestPerSecondUsesTickRate(t *testing.T) {
 	for _, rate := range []int{60, 90, 120} {
 		h := newHost(rate)
-		e, in := setup(t, "when start\n  print 180 per second\n", h)
+		e, in := setup(t, "when start\n\tprint 180 per second\n", h)
 		step(e, in)
 		want := FormatNum(float64(180 / float64(rate)))
 		if h.logs[0] != want {
@@ -98,10 +98,10 @@ var a = 134217729
 var b = 0.1
 var c = 3
 when start
-  x = a * a - 18014398777917440
-  y = b * c + 0.2
-  width = b * c
-  height = width + 0.2
+	x = a * a - 18014398777917440
+	y = b * c + 0.2
+	width = b * c
+	height = width + 0.2
 `
 	e, in := setup(t, src, h)
 	if errs := step(e, in); len(errs) > 0 {
@@ -161,10 +161,10 @@ func TestObjectVariablesPersistAcrossHandlers(t *testing.T) {
 	e, in := setup(t, `var hp = 3
 var names = ["a"]
 when start
-  hp = hp + 1
-  add "b" to names
+	hp = hp + 1
+	add "b" to names
 when update
-  hp += 1
+	hp += 1
 `, h)
 	step(e, in)
 	step(e, in)
@@ -179,45 +179,45 @@ when update
 func TestControlFlow(t *testing.T) {
 	logs, errs := runStart(t, `var n = 5
 if n > 10
-  print "big"
+	print "big"
 else if n > 3
-  print "mid"
+	print "mid"
 else
-  print "small"
+	print "small"
 var i = 0
 while i < 3
-  i += 1
+	i += 1
 print i
 repeat 3 times
-  print "r"
+	print "r"
 repeat 2.5 times
-  print "f"
+	print "f"
 repeat 0 times
-  print "never"
+	print "never"
 for each item in ["a", "b"]
-  print item
+	print item
 for each k in 2 to 4
-  print k
+	print k
 for each k in 5 to 1
-  print "never"
+	print "never"
 var total = 0
 repeat forever
-  total += 1
-  if total is 4
-    stop repeating
+	total += 1
+	if total is 4
+		stop repeating
 print total
 var odd = 0
 for each j in 1 to 6
-  if j % 2 is 0
-    next round
-  odd += j
+	if j % 2 is 0
+		next round
+	odd += j
 print odd
 var m = 0
 for each a in 1 to 3
-  for each b in 1 to 3
-    if b is 2
-      stop repeating
-    m += 1
+	for each b in 1 to 3
+		if b is 2
+			stop repeating
+		m += 1
 print m
 `)
 	if len(errs) > 0 {
@@ -232,13 +232,13 @@ print m
 func TestLoopVariableIsACopy(t *testing.T) {
 	logs, _ := runStart(t, `var c = 0
 for each i in 1 to 3
-  i = 100
-  c += 1
+	i = 100
+	c += 1
 print c
 var xs = [1, 2]
 for each v in xs
-  if v is 1
-    add 9 to xs
+	if v is 1
+		add 9 to xs
 print xs.length
 `)
 	if got := strings.Join(logs, "|"); got != "3|3" {
@@ -250,36 +250,36 @@ func TestToCommands(t *testing.T) {
 	h := newHost(60)
 	e, in := setup(t, `var hp = 50
 to heal(amount)
-  hp = min(hp + amount, 100)
+	hp = min(hp + amount, 100)
 to double(n)
-  return n * 2
+	return n * 2
 to fact(n)
-  if n <= 1
-    return 1
-  return n * fact(n - 1)
+	if n <= 1
+		return 1
+	return n * fact(n - 1)
 to noreturn()
-  hp += 0
+	hp += 0
 to even(n)
-  if n is 0
-    return yes
-  return odd(n - 1)
+	if n is 0
+		return yes
+	return odd(n - 1)
 to odd(n)
-  if n is 0
-    return no
-  return even(n - 1)
+	if n is 0
+		return no
+	return even(n - 1)
 to local_scope(n)
-  var t = n + 1
-  return t
+	var t = n + 1
+	return t
 when start
-  heal(30)
-  print hp
-  heal(30)
-  print hp
-  print "стало {double(hp)}"
-  print fact(10)
-  print noreturn()
-  print even(10)
-  print local_scope(1) + local_scope(2)
+	heal(30)
+	print hp
+	heal(30)
+	print hp
+	print "стало {double(hp)}"
+	print fact(10)
+	print noreturn()
+	print even(10)
+	print local_scope(1) + local_scope(2)
 `, h)
 	if errs := step(e, in); len(errs) > 0 {
 		t.Fatal(errs[0])
@@ -297,17 +297,17 @@ when start
 func TestCallDepthLimit(t *testing.T) {
 	h := newHost(60)
 	e, in := setup(t, `to spin(n)
-  spin(n + 1)
+	spin(n + 1)
 to deep(n)
-  if n > 0
-    deep(n - 1)
+	if n > 0
+		deep(n - 1)
 when start
-  deep(63)
-  print "ok63"
+	deep(63)
+	print "ok63"
 when update
-  spin(0)
+	spin(0)
 when every 1 seconds
-  print "still alive"
+	print "still alive"
 `, h)
 	errs := step(e, in)
 	if len(errs) != 1 {
@@ -321,12 +321,12 @@ when every 1 seconds
 	}
 	// deep(63) makes 64 nested calls: fine; deep(64) makes the 65th: too deep.
 	h2 := newHost(60)
-	e2, in2 := setup(t, "to deep(n)\n  if n > 0\n    deep(n - 1)\nwhen start\n  deep(63)\n  print \"ok\"\n", h2)
+	e2, in2 := setup(t, "to deep(n)\n\tif n > 0\n\t\tdeep(n - 1)\nwhen start\n\tdeep(63)\n\tprint \"ok\"\n", h2)
 	if errs := step(e2, in2); len(errs) != 0 || len(h2.logs) != 1 {
 		t.Fatalf("depth 64 failed: %v %v", errs, h2.logs)
 	}
 	h3 := newHost(60)
-	e3, in3 := setup(t, "to deep(n)\n  if n > 0\n    deep(n - 1)\nwhen start\n  deep(64)\n  print \"ok\"\n", h3)
+	e3, in3 := setup(t, "to deep(n)\n\tif n > 0\n\t\tdeep(n - 1)\nwhen start\n\tdeep(64)\n\tprint \"ok\"\n", h3)
 	if errs := step(e3, in3); len(errs) != 1 || errs[0].Code != "TD404" {
 		t.Fatalf("depth 65 should fail: %v", errs)
 	}
@@ -335,12 +335,12 @@ when every 1 seconds
 func TestStepLimitStopsOnlyTheHandler(t *testing.T) {
 	h := newHost(60)
 	e, in := setup(t, `when update
-  while yes
-    x += 1
+	while yes
+		x += 1
 when update
-  print "second"
+	print "second"
 when start
-  print "start"
+	print "start"
 `, h)
 	errs := step(e, in)
 	if len(errs) != 1 || errs[0].Code != "TD401" {
@@ -367,7 +367,7 @@ func TestFrameBudgetIsSharedByTheWholeGame(t *testing.T) {
 	e := NewEngine(h)
 	e.Limits.HandlerSteps = 1000
 	e.Limits.FrameSteps = 2500
-	prog := compile(t, "when update\n  while yes\n    x += 1\n")
+	prog := compile(t, "when update\n\twhile yes\n\t\tx += 1\n")
 	var ins []*Instance
 	for i := 0; i < 5; i++ {
 		ins = append(ins, e.NewInstance(prog, 1))
@@ -445,13 +445,13 @@ func TestDynamicTypeErrors(t *testing.T) {
 		{"var l = [1, \"a\"]\nprint l[2] - 1", "TD205"},
 		{"var l = [1, \"a\"]\nprint l[1] is l[2]", "TD201"},
 		{"var l = [1, \"a\"]\nprint l[1] < l[2]", "TD201"},
-		{"var l = [1, \"a\"]\nif l[1]\n  print 1", "TD202"},
+		{"var l = [1, \"a\"]\nif l[1]\n\tprint 1", "TD202"},
 		{"var l = [1, \"a\"]\nprint not l[1]", "TD202"},
 		{"var l = [1, \"a\"]\nprint l[1] and yes", "TD202"},
 		{"var l = [1, \"a\"]\nvar d = l[1]\nmove d by 1", "TD205"},
 		{"var l = [1, \"a\"]\nmove left by l[2]", "TD205"},
 		{"var l = [1, \"a\"]\nx = l[2]", "TD205"},
-		{"var l = [1, \"a\"]\nrepeat l[2] times\n  print 1", "TD205"},
+		{"var l = [1, \"a\"]\nrepeat l[2] times\n\tprint 1", "TD205"},
 		{"var l = [1, \"a\"]\nprint number(l[2])", "TD205"},
 		{"var l = [1, \"a\"]\nprint -l[2]", "TD205"},
 		{"var l = [1, \"a\"]\nprint l[1] per second\nprint l[2] per second", "TD205"},
@@ -503,31 +503,31 @@ func TestListAndTextLimits(t *testing.T) {
 		return step(e, in)
 	}
 	cases := []string{
-		"var l = []\nrepeat 11 times\n  add 1 to l",
+		"var l = []\nrepeat 11 times\n\tadd 1 to l",
 		"var l = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]",
 		"var s = \"abcdefghij\"\ns = s + s + s",
 		"var s = \"abcdefghij\"\nprint \"{s}{s}{s}\"",
 		"var l = []\nadd l to l",
 		"var a = []\nvar b = [a]\nadd b to a",
-		"var s = \"x\"\nrepeat 10 times\n  s = s + s",
+		"var s = \"x\"\nrepeat 10 times\n\ts = s + s",
 	}
 	for _, src := range cases {
 		if errs := run(src); len(errs) != 1 || (errs[0].Code != "TD402" && errs[0].Code != "TD205") {
 			t.Errorf("%q: %v", src, errs)
 		}
 	}
-	if errs := run("var l = []\nrepeat 10 times\n  add 1 to l\nvar s = \"abcdefghij\" + \"abcdefghij\""); len(errs) != 0 {
+	if errs := run("var l = []\nrepeat 10 times\n\tadd 1 to l\nvar s = \"abcdefghij\" + \"abcdefghij\""); len(errs) != 0 {
 		t.Errorf("at the limit: %v", errs[0])
 	}
 }
 
 func TestRandomIsSeededAndDeterministic(t *testing.T) {
 	src := `when start
-  repeat 20 times
-    print random(1, 6)
-  print pick(["a", "b", "c"])
-  print random(5, 5)
-  print random(3, 1) >= 1
+	repeat 20 times
+		print random(1, 6)
+	print pick(["a", "b", "c"])
+	print random(5, 5)
+	print random(3, 1) >= 1
 `
 	runWith := func(seed uint64) []string {
 		h := newHost(60)
@@ -574,21 +574,21 @@ func TestPCGReferenceSequence(t *testing.T) {
 func TestPropertiesAndCommands(t *testing.T) {
 	h := newHost(60)
 	e, in := setup(t, `when start
-  move right by 5
-  move down by 2.5
-  move left by 1
-  move up by 1
-  show
-  hide
-  turn by 90
-  turn by 45
-  text = "hi {x}"
-  tint = "red"
-  width = 32
-  visible = yes
-  move to 100, 50
-  move right by 1
-  print name
+	move right by 5
+	move down by 2.5
+	move left by 1
+	move up by 1
+	show
+	hide
+	turn by 90
+	turn by 45
+	text = "hi {x}"
+	tint = "red"
+	width = 32
+	visible = yes
+	move to 100, 50
+	move right by 1
+	print name
 `, h)
 	if errs := step(e, in); len(errs) > 0 {
 		t.Fatal(errs[0])
@@ -605,7 +605,7 @@ func TestPropertiesAndCommands(t *testing.T) {
 	}
 	// hide really hides
 	h2 := newHost(60)
-	e2, in2 := setup(t, "when start\n  hide\n", h2)
+	e2, in2 := setup(t, "when start\n\thide\n", h2)
 	step(e2, in2)
 	if h2.props[PropVisible].IsTrue() {
 		t.Fatal("not hidden")
@@ -628,7 +628,7 @@ func TestPropertyTypeAndReadOnlyErrors(t *testing.T) {
 
 func TestDestroySelf(t *testing.T) {
 	h := newHost(60)
-	e, in := setup(t, "when start\n  destroy\n  print \"still runs\"\n", h)
+	e, in := setup(t, "when start\n\tdestroy\n\tprint \"still runs\"\n", h)
 	step(e, in)
 	if len(h.destroyed) != 1 || h.destroyed[0] != 1 || len(h.logs) != 1 {
 		t.Fatalf("destroyed %v logs %v", h.destroyed, h.logs)
@@ -636,7 +636,7 @@ func TestDestroySelf(t *testing.T) {
 	// a destroyed object: host answers ErrGone -> TD303
 	h2 := newHost(60)
 	h2.gone = true
-	e2, in2 := setup(t, "when start\n  print x\n", h2)
+	e2, in2 := setup(t, "when start\n\tprint x\n", h2)
 	if errs := step(e2, in2); len(errs) != 1 || errs[0].Code != "TD303" {
 		t.Fatalf("%v", errs)
 	}
@@ -645,19 +645,19 @@ func TestDestroySelf(t *testing.T) {
 func TestEventsOrderAndKeys(t *testing.T) {
 	h := newHost(60)
 	e, in := setup(t, `when update
-  print "update1"
+	print "update1"
 when key space pressed
-  print "pressed"
+	print "pressed"
 when key a held
-  print "held a"
+	print "held a"
 when key "1" released
-  print "released 1"
+	print "released 1"
 when start
-  print "start"
+	print "start"
 when update
-  print "update2"
+	print "update2"
 when key space held
-  print "held space"
+	print "held space"
 `, h)
 	// frame 1: start, then nothing pressed
 	step(e, in)
@@ -681,7 +681,7 @@ when key space held
 
 func TestKeyHeldExpression(t *testing.T) {
 	h := newHost(60)
-	e, in := setup(t, "when update\n  if key space is held\n    x += 1\n", h)
+	e, in := setup(t, "when update\n\tif key space is held\n\t\tx += 1\n", h)
 	step(e, in)
 	h.held["space"] = true
 	step(e, in)
@@ -694,7 +694,7 @@ func TestKeyHeldExpression(t *testing.T) {
 func TestEveryTimersAreTickBased(t *testing.T) {
 	for _, rate := range []int{60, 90, 120} {
 		h := newHost(rate)
-		e, in := setup(t, "var period = 2\nwhen every period seconds\n  x += 1\nwhen every 0.5 seconds\n  y += 1\n", h)
+		e, in := setup(t, "var period = 2\nwhen every period seconds\n\tx += 1\nwhen every 0.5 seconds\n\ty += 1\n", h)
 		for i := 0; i < 10*rate; i++ { // ten seconds
 			if errs := step(e, in); len(errs) > 0 {
 				t.Fatal(errs[0])
@@ -708,7 +708,7 @@ func TestEveryTimersAreTickBased(t *testing.T) {
 
 func TestEveryBadPeriodDisablesOnlyTheTimer(t *testing.T) {
 	h := newHost(60)
-	e, in := setup(t, "var p = 0\nwhen every p seconds\n  x += 1\nwhen update\n  y += 1\n", h)
+	e, in := setup(t, "var p = 0\nwhen every p seconds\n\tx += 1\nwhen update\n\ty += 1\n", h)
 	errs := step(e, in)
 	if len(errs) != 1 || errs[0].Code != "TD205" {
 		t.Fatalf("%v", errs)
@@ -724,7 +724,7 @@ func TestEveryBadPeriodDisablesOnlyTheTimer(t *testing.T) {
 // Same script and inputs at 60/90/120 Hz: per-second movement over N seconds
 // ends at the same place within float rounding.
 func TestPerSecondMovementAcrossTickRates(t *testing.T) {
-	src := "var speed = 75\nwhen update\n  move right by speed per second\n  y += 30 per second\n"
+	src := "var speed = 75\nwhen update\n\tmove right by speed per second\n\ty += 30 per second\n"
 	for _, rate := range []int{60, 90, 120} {
 		h := newHost(rate)
 		e, in := setup(t, src, h)
@@ -764,7 +764,7 @@ func TestShadowErrorFormatAndMultiline(t *testing.T) {
 
 func TestInitErrorStopsOnlyThatInitializer(t *testing.T) {
 	h := newHost(60)
-	e, in := setup(t, "var a = 1 / 0\nvar b = 5\nwhen update\n  x += 1\n", h)
+	e, in := setup(t, "var a = 1 / 0\nvar b = 5\nwhen update\n\tx += 1\n", h)
 	errs := step(e, in)
 	if len(errs) != 1 || errs[0].Code != "TD301" {
 		t.Fatalf("%v", errs)
@@ -785,7 +785,7 @@ func TestInitErrorStopsOnlyThatInitializer(t *testing.T) {
 
 func TestHandlerIsNeverRunInsideItself(t *testing.T) {
 	h := newHost(60)
-	e, in := setup(t, "when update\n  x += 1\n", h)
+	e, in := setup(t, "when update\n\tx += 1\n", h)
 	step(e, in)
 	in.busy[0] = true // as if suspended in "wait"
 	step(e, in)
@@ -795,7 +795,7 @@ func TestHandlerIsNeverRunInsideItself(t *testing.T) {
 }
 
 func TestEmptyAndOddPrograms(t *testing.T) {
-	for _, src := range []string{"", "# only a comment\n", "var a = 1\n", "to f()\n  return 1\n"} {
+	for _, src := range []string{"", "# only a comment\n", "var a = 1\n", "to f()\n\treturn 1\n"} {
 		h := newHost(60)
 		e, in := setup(t, src, h)
 		if errs := step(e, in); len(errs) != 0 {

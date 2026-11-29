@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"image/color"
 	"strings"
+
+	"github.com/mefoxdev/vide-formats/phys"
+	"github.com/mefoxdev/vide-formats/uispec"
 )
 
 // Kind is the type of a node.
@@ -18,6 +21,12 @@ const (
 	KindInstance Kind = "Instance"
 	// KindChunk is one piece of a map: a square of ChunkTiles×ChunkTiles tiles.
 	KindChunk Kind = "Chunk"
+	// KindBody is a group with collision behavior (Node.Body): it holds
+	// Collider children and any visuals. Format version 6, see docs/physics.md.
+	KindBody Kind = "Body"
+	// KindCollider is a shape of a Body (Node.Shape); it must be a direct child
+	// of a Body and has no children. Its X, Y is the offset inside the body.
+	KindCollider Kind = "Collider"
 )
 
 // DocType says what a document is.
@@ -66,11 +75,18 @@ type Node struct {
 	Template bool   // a prototype for `spawn`; not part of the running scene
 	// Alive opts the object into the offline simulation of unloaded map
 	// chunks (see CanBeAlive and docs/truedsl/reference.md, section 8a).
-	Alive    bool
+	Alive bool
+	// Body is the collision data of a Body node (non-nil for KindBody only) and
+	// Shape the geometry of a Collider node (non-nil for KindCollider only).
+	Body     *phys.Body
+	Shape    *phys.Shape
 	Text     string // Text nodes: the label shown
 	Ref      string // Instance nodes: project-relative path of the object document
 	CX, CY   int    // Chunk nodes: chunk coordinates in the map
 	FontSize int    // Text nodes: font size in pixels
+	// UI holds the properties of a UI node (non-nil exactly for the UI kinds,
+	// format version 7, see docs/ui.md).
+	UI       *uispec.Props
 	Parent   *Node
 	Children []*Node
 }
@@ -91,7 +107,13 @@ type Scene struct {
 	// only); TickRate is the simulation rate in Hz (60, 90 or 120).
 	ViewW, ViewH int
 	TickRate     int
-	nextID       int
+	// UIScale is the scale of the UI layer (scenes only): 0 means automatic
+	// (the monitor's device scale factor), otherwise device pixels per
+	// logical pixel. Theme is the project path of the scene's theme document
+	// ("" = the built-in theme). Both need format version 7.
+	UIScale float64
+	Theme   string
+	nextID  int
 }
 
 // Defaults for the scene view and the simulation rate.
@@ -137,9 +159,9 @@ func (s *Scene) Status() string {
 
 // Reparent moves n (with its subtree) under parent, keeping its position in
 // scene coordinates is the caller's job. It reports false for the root or if
-// parent is inside n.
+// parent is inside n, or if the kinds do not fit (see CanParent).
 func (s *Scene) Reparent(n, parent *Node) bool {
-	if n == nil || parent == nil || n.Parent == nil {
+	if n == nil || parent == nil || n.Parent == nil || !CanParent(parent, n.Kind) {
 		return false
 	}
 	for p := parent; p != nil; p = p.Parent {
@@ -176,10 +198,18 @@ func (s *Scene) Add(parent *Node, kind Kind, name string) *Node {
 		n.W, n.H = 16, 16
 	case KindChunk:
 		n.W, n.H = s.ChunkSize(), s.ChunkSize()
+	case KindBody:
+		n.Body = &phys.Body{} // the Static preset
+	case KindCollider:
+		n.Shape = phys.NewRect(16, 16)
 	case KindText:
 		n.W, n.H = 100, 14
 		n.Text, n.FontSize = "Text", 10
 		n.Color = color.RGBA{0xe2, 0xe5, 0xec, 0xff}
+	}
+	if IsUIKind(kind) {
+		p := uispec.Defaults(uispec.Kind(kind))
+		n.UI = &p
 	}
 	n.Parent = parent
 	parent.Children = append(parent.Children, n)
@@ -292,3 +322,18 @@ func CanBeAlive(n *Node) bool {
 	}
 	return false
 }
+
+// Colliders returns the Collider children of a Body node, in tree order.
+func (n *Node) Colliders() []*Node {
+	var out []*Node
+	for _, c := range n.Children {
+		if c.Kind == KindCollider {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// CanHaveChildren reports whether nodes of the kind may hold children: not
+// Collider and not Instance (an instance shows the content of its object).
+func (k Kind) CanHaveChildren() bool { return k != KindCollider && k != KindInstance }

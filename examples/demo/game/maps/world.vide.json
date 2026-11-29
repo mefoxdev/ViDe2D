@@ -1,10 +1,14 @@
 {
-  "version": 3,
+  "version": 5,
   "type": "map",
   "image_mode": "pixel",
+  "tile_size": 16,
+  "optimization": true,
   "scene": {
     "name": "World",
     "kind": "Node",
+    "x": 0,
+    "y": 0,
     "children": [
       {
         "name": "Chunk 0,0",
@@ -99,8 +103,8 @@
           {
             "name": "Tree",
             "kind": "Instance",
-            "x": 60,
-            "y": 132,
+            "x": 49,
+            "y": 126,
             "ref": "game/objects/coin.vide.json"
           }
         ]
@@ -128,6 +132,5 @@
         ]
       }
     ]
-  },
-  "optimization": true
+  }
 }

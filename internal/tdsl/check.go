@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/mefoxdev/vide-formats/phys"
 )
 
 // Коды семантических ошибок (см. docs/truedsl/errors.md).
@@ -21,6 +23,7 @@ const (
 	CodeWrongType      = "TD205" // ожидалось другое по смыслу
 	CodeNoFile         = "TD304" // файл не найден
 	CodeNoScene        = "TD305" // нет такой сцены
+	CodeBadRule        = "TD306" // неверное правило столкновений
 )
 
 // maxCheckErrors — предел числа ошибок, возвращаемых Check.
@@ -35,9 +38,20 @@ type Env struct {
 	Scripts   []string // доступные .tdsl
 	Templates []string // шаблоны для spawn
 	Scenes    []string // имена сцен
+	// ObjectDocs — имена документов-объектов проекта (для правил столкновений
+	// «when collide "hero.enemy"»); nil — не проверять.
+	ObjectDocs []string
+	// TouchIsRule says that the script belongs only to trigger bodies, where the
+	// text of «when touch» is a collision rule (and is checked as one). For any
+	// other script it is a plain tag and nothing is guessed about it.
+	TouchIsRule bool
 	// SharedDeclared — shared-переменные, уже объявленные в других скриптах проекта
 	// (значение — имя файла).
 	SharedDeclared map[string]string
+	// UINodes — имена узлов интерфейса сцены. Через них и через self проверяются типы
+	// свойств интерфейса (self.value = "текст" — ошибка ещё до запуска); у остальных
+	// объектов то же имя может быть переменной скрипта, там ничего не угадывается.
+	UINodes []string
 }
 
 type checker struct {
@@ -427,10 +441,14 @@ func (c *checker) checkHandler(h *Handler) {
 			c.want(h.Arg, t, tyNum, "Время в «when every»")
 		case EventMessage:
 			c.want(h.Arg, t, tyText, "Сообщение в «when message»")
+		case EventCollide:
+			c.want(h.Arg, t, tyText, "Правило в «when collide»")
+			c.collideRule(h.Arg)
 		case EventTouch, EventStopTouching:
 			if t != tyUnknown && t != tyText && t != tyObj {
 				c.addExpr(CodeWrongType, h.Arg, "После «touch» ожидается метка в кавычках или объект, а тут "+typeNom[t]+".", "")
 			}
+			c.touchRule(h.Arg)
 		}
 	}
 	c.block(h.Body)
@@ -524,6 +542,9 @@ func (c *checker) stmt(s Stmt) {
 		if n.Avoiding != nil {
 			c.want(n.Avoiding, c.expr(n.Avoiding), tyText, "Метка в «avoiding»")
 		}
+	case *MoveSlide:
+		c.want(n.X, c.expr(n.X), tyNum, "Сдвиг по x в «move and slide by»")
+		c.want(n.Y, c.expr(n.Y), tyNum, "Сдвиг по y в «move and slide by»")
 	case *MoveTo:
 		c.want(n.X, c.expr(n.X), tyNum, "Координата x в «move to»")
 		c.want(n.Y, c.expr(n.Y), tyNum, "Координата y в «move to»")
@@ -549,6 +570,8 @@ func (c *checker) stmt(s Stmt) {
 				c.addExpr(CodeNoFile, txt, "Не нашёл файл «"+lit+"» в папке assets.", hintFrom(lit, c.env.Assets))
 			}
 		}
+	case *Toast:
+		c.want(n.Text, c.expr(n.Text), tyText, "Текст в «show toast»")
 	case *Print:
 		c.expr(n.Value)
 	case *Send:
@@ -610,12 +633,14 @@ func (c *checker) assign(n *Assign) {
 	vt := c.expr(n.Value)
 	switch tg := n.Target.(type) {
 	case *Ident:
-		if tg.Name == "name" {
-			c.readOnly(tg, "name")
+		if tg.Name == "name" || physReadOnly[tg.Name] {
+			c.readOnly(tg, tg.Name)
 		}
 	case *Member:
-		if tg.Name == "name" {
-			c.readOnly(tg, "name")
+		if tg.Name == "name" || physReadOnly[tg.Name] {
+			c.readOnly(tg, tg.Name)
+		} else if _, ok := c.softType(tg.X, tg.Name); ok && tg.Name == "hovered" {
+			c.readOnly(tg, "hovered")
 		} else if id, ok := tg.X.(*Ident); ok && id.Name == "mouse" {
 			c.addExpr(CodeReadOnly, tg, "«mouse."+tg.Name+"» только для чтения: положение и кнопки мыши менять нельзя.", "")
 		} else if (tg.Name == "length") && (c.typeOfQuiet(tg.X) == tyList || c.typeOfQuiet(tg.X) == tyText) {
@@ -638,10 +663,76 @@ func (c *checker) assign(n *Assign) {
 	}
 }
 
+// physReadOnly — свойства, которые выставляет физика (docs/physics.md).
+var physReadOnly = map[string]bool{"on_floor": true, "on_wall": true, "on_ceiling": true}
+
+// collideRule проверяет правило в «when collide "…"»: запись правила и имя объекта.
+// Правило с вычисляемым значением не проверяется.
+func (c *checker) collideRule(arg Expr) {
+	txt, ok := arg.(*Text)
+	if !ok {
+		return
+	}
+	lit, ok := txt.Literal()
+	if !ok {
+		return
+	}
+	r, err := phys.ParseRule(lit)
+	switch {
+	case err != nil:
+		c.addExpr(CodeBadRule, txt, "Неверное правило столкновений «"+lit+"».",
+			"Формы: all, all.метка, объект, объект.метка. Здесь нужно разрешающее правило, без «-» в начале.")
+	case r.Not:
+		c.addExpr(CodeBadRule, txt, "В «when collide» правило без «-»: запрещающие правила («-all», «-coin») пишутся в списке collide тела.", "")
+	case !r.All && c.env.ObjectDocs != nil && !contains(c.env.ObjectDocs, r.Object):
+		n := len(c.errs)
+		c.addExpr(CodeNoFile, txt, "Не нашёл объект «"+r.Object+"» в проекте: правило ни с чем не совпадёт.", hintFrom(r.Object, c.env.ObjectDocs))
+		for _, e := range c.errs[n:] {
+			e.Warning = true
+		}
+	}
+}
+
+// touchRule looks at the text of «when touch "…"». In a script of trigger
+// bodies only (Env.TouchIsRule) the text is a collision rule, so a
+// text that is not a valid allowing rule is reported, softly: for any other
+// object it is still a plain tag. A bare word that is no object but is a known
+// tag is most likely a tag meant for «all.тег».
+func (c *checker) touchRule(arg Expr) {
+	txt, ok := arg.(*Text)
+	if !ok || !c.env.TouchIsRule {
+		return
+	}
+	lit, ok := txt.Literal()
+	if !ok || lit == "" { // an empty rule is «all» for a trigger
+		return
+	}
+	warn := func(code, msg, hint string) {
+		n := len(c.errs)
+		c.addExpr(code, txt, msg, hint)
+		for _, e := range c.errs[n:] {
+			e.Warning = true
+		}
+	}
+	r, err := phys.ParseRule(lit)
+	switch {
+	case err != nil:
+		warn(CodeBadRule, "Если объект — триггер (тело Body с флагом trigger), «"+lit+"» — неверное правило столкновений.",
+			"Формы: all, all.метка, объект, объект.метка. Для обычного объекта это просто метка.")
+	case r.Not:
+		warn(CodeBadRule, "У триггера в «when touch» правило без «-» в начале: «"+lit+"» не сработает.", "")
+	case !r.All && r.Tag == "" && c.env.ObjectDocs != nil && !contains(c.env.ObjectDocs, r.Object) && contains(c.env.Tags, r.Object):
+		warn(CodeNoFile, "«"+lit+"» — метка, а не объект: у триггера слово без точки означает имя объекта.", "Для метки пишите \"all."+r.Object+"\".")
+	}
+}
+
 func (c *checker) readOnly(e Expr, what string) {
 	hint := ""
-	if what == "name" {
+	switch {
+	case what == "name":
 		hint = "Имя объекта задаётся в панели Scene."
+	case physReadOnly[what]:
+		hint = "Это значение выставляет команда «move and slide»."
 	}
 	c.addExpr(CodeReadOnly, e, "«"+what+"» только для чтения: его нельзя изменить.", hint)
 }

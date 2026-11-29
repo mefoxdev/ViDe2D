@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/vide2d/vide-studio/internal/scene"
+	"github.com/mefoxdev/vide-formats/scene"
 	"github.com/vide2d/vide-studio/internal/tdsl/vm"
 )
 
@@ -98,8 +98,18 @@ func (w *World) allNodes() []*scene.Node {
 		if n.Kind == scene.KindInstance && !refs[n.Ref] {
 			refs[n.Ref] = true
 			if doc, err := w.src.Doc(n.Ref); err == nil && doc.Type == scene.DocObject {
-				for _, c := range doc.Root.Children {
-					walk(c)
+				if doc.Root.Kind != scene.KindNode {
+					// an object based on a Body, a Sprite or a Text: its root is part of
+					// the scene too (scripts, tags, collision rules)
+					if w.docRoots == nil {
+						w.docRoots = map[*scene.Node]bool{}
+					}
+					w.docRoots[doc.Root] = true
+					walk(doc.Root)
+				} else {
+					for _, c := range doc.Root.Children {
+						walk(c)
+					}
 				}
 			}
 		}

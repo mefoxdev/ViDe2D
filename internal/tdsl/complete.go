@@ -3,6 +3,8 @@ package tdsl
 import (
 	"sort"
 	"strings"
+
+	"github.com/mefoxdev/vide-formats/phys"
 )
 
 // CompletionKind — вид подсказки автодополнения.
@@ -24,6 +26,7 @@ const (
 	CompScript                         // другой скрипт
 	CompScene                          // сцена
 	CompMessage                        // сообщение, известное в файле
+	CompRule                           // правило столкновений: all, all.метка, объект, объект.метка
 )
 
 // Completion — одна подсказка. Insert заменяет «слово под курсором» (буквы, цифры и «_»
@@ -39,6 +42,8 @@ type Completion struct {
 // CompleteEnv — сведения о проекте для подсказок. Допустим nil.
 type CompleteEnv struct {
 	Objects, Tags, Assets, Scripts, Scenes []string
+	// ObjectDocs — имена документов-объектов проекта для правил столкновений.
+	ObjectDocs []string
 }
 
 const completeLimit = 50
@@ -70,6 +75,7 @@ var cmControl = []cmItem{
 
 var cmCommands = []cmItem{
 	{"move", "move ", "сдвинуть объект", CompCommand},
+	{"move and slide", "move and slide by ", "двигать тело, скользя вдоль твёрдых", CompCommand},
 	{"slide", "slide to ", "плавно переехать в точку", CompCommand},
 	{"turn", "turn by ", "повернуть", CompCommand},
 	{"show", "show", "показать объект", CompCommand},
@@ -101,6 +107,17 @@ var cmEvents = []cmItem{
 	{"stop touching", "stop touching ", "перестал касаться", CompEvent},
 	{"message", "message ", "пришло сообщение", CompEvent},
 	{"every", "every ", "повторять по таймеру", CompEvent},
+	{"collide", "collide ", "твёрдый контакт с телом", CompEvent},
+	{"press", "press", "нажали на узел интерфейса", CompEvent},
+	{"changed", "changed", "значение узла интерфейса изменилось", CompEvent},
+	{"focus", "focus", "узел получил фокус", CompEvent},
+	{"blur", "blur", "узел потерял фокус", CompEvent},
+	{"submit", "submit", "Enter в поле ввода", CompEvent},
+	{"closed", "closed", "окно (Popup) закрыли", CompEvent},
+	{"item selected", "item selected", "выбрали элемент списка", CompEvent},
+	{"item activated", "item activated", "двойной клик или Enter по элементу списка", CompEvent},
+	{"confirmed", "confirmed", "в Dialog нажали OK", CompEvent},
+	{"context", "context", "правая кнопка мыши по узлу интерфейса", CompEvent},
 }
 
 var cmBuiltinDetail = map[string]string{
@@ -130,6 +147,31 @@ var cmProperties = []cmItem{
 	{"name", "name", "имя в сцене", CompProperty},
 	{"text", "text", "надпись Text", CompProperty},
 	{"font_size", "font_size", "размер шрифта", CompProperty},
+	{"on_floor", "on_floor", "стоит на полу (после move and slide)", CompProperty},
+	{"on_wall", "on_wall", "упёрся в стену (после move and slide)", CompProperty},
+	{"on_ceiling", "on_ceiling", "упёрся в потолок (после move and slide)", CompProperty},
+}
+
+// cmUIProperties — свойства узлов интерфейса: доступны только через точку (self.value, список.items).
+var cmUIProperties = []cmItem{
+	{"value", "value", "значение Slider / ProgressBar", CompProperty},
+	{"checked", "checked", "включён ли CheckBox / переключатель", CompProperty},
+	{"disabled", "disabled", "выключен ли узел интерфейса", CompProperty},
+	{"selected", "selected", "номер выбранного элемента списка (0 — нет)", CompProperty},
+	{"focused", "focused", "есть ли у узла фокус ввода", CompProperty},
+	{"hovered", "hovered", "под курсором ли узел (только чтение)", CompProperty},
+	{"scroll", "scroll", "прокрутка по вертикали, пиксели", CompProperty},
+	{"scroll_to", "scroll_to", "прокрутить список к элементу (запись)", CompProperty},
+	{"placeholder", "placeholder", "подсказка в пустом поле ввода", CompProperty},
+	{"tooltip", "tooltip", "всплывающая подсказка", CompProperty},
+	{"items", "items", "элементы ItemList (список)", CompProperty},
+	{"variant", "variant", "вариант стиля темы", CompProperty},
+	{"theme", "theme", "тема узла (имя файла из game/themes)", CompProperty},
+	{"current", "current", "номер открытой вкладки TabContainer", CompProperty},
+	{"prefix", "prefix", "текст перед числом SpinBox", CompProperty},
+	{"suffix", "suffix", "текст после числа SpinBox", CompProperty},
+	{"group", "group", "группа RadioButton / переключателей", CompProperty},
+	{"split", "split", "доля первой части HSplit / VSplit (0..1)", CompProperty},
 }
 
 var cmDotExtra = []cmItem{
@@ -161,7 +203,7 @@ type cmCtx struct {
 func cmScan(p []rune) (c cmCtx) {
 	var stackLen int
 	defer func() { c.inBrace = stackLen > 1 }()
-	for c.indent < len(p) && p[c.indent] == ' ' {
+	for c.indent < len(p) && p[c.indent] == '\t' {
 		c.indent++
 	}
 	type frame struct{ toks []cmTok }
@@ -359,14 +401,14 @@ func cmScanFile(lines []string, cur int) cmFile {
 	itemStart := 0
 	for i := 0; i < cur && i < len(lines); i++ {
 		line := strings.TrimRight(lines[i], "\r")
-		trim := strings.TrimLeft(line, " ")
+		trim := strings.TrimLeft(line, " \t")
 		if trim != "" && !strings.HasPrefix(trim, "#") && len(line) == len(trim) {
 			itemStart = i
 		}
 	}
 	for i, raw := range lines {
 		line := strings.TrimRight(raw, "\r")
-		trim := strings.TrimLeft(line, " ")
+		trim := strings.TrimLeft(line, " \t")
 		if strings.HasPrefix(trim, "#") {
 			continue
 		}
@@ -405,13 +447,13 @@ func cmScanFile(lines []string, cur int) cmFile {
 			}
 		}
 	}
-	if cur < len(lines) && strings.HasPrefix(lines[cur], " ") && itemStart < len(lines) {
+	if cur < len(lines) && strings.HasPrefix(lines[cur], "\t") && itemStart < len(lines) {
 		hw := cmWords(cmStripCode(lines[itemStart]))
 		if len(hw) > 1 && hw[0] == "when" {
 			switch hw[1] {
 			case "touch":
 				f.handler = "touch"
-			case "stop":
+			case "stop", "collide":
 				f.handler = "touch"
 			case "message":
 				f.handler = "message"
@@ -568,6 +610,8 @@ func cmStringItems(c *cmCtx, env *CompleteEnv, f *cmFile) []cmItem {
 	switch {
 	case first == "when" && (w(0) == "touch" || w(0) == "touching"):
 		return tagsAndObjs()
+	case first == "when" && w(0) == "collide":
+		return cmRules(env, false)
 	case first == "when" && w(0) == "message":
 		return cmList(f.messages, CompMessage, "сообщение", false)
 	case w(1) == "play" && (w(0) == "sound" || w(0) == "music"):
@@ -590,6 +634,23 @@ func cmStringItems(c *cmCtx, env *CompleteEnv, f *cmFile) []cmItem {
 		return cmList(env.Objects, CompObject, "объект сцены", false)
 	}
 	return nil
+}
+
+// cmRules — правила столкновений для «when collide "…"»: только разрешающие, в кавычках.
+func cmRules(env *CompleteEnv, quote bool) []cmItem {
+	var out []cmItem
+	for _, r := range phys.Suggest(env.ObjectDocs, env.Tags, false, 200) {
+		detail := "правило столкновений"
+		if r == "all" {
+			detail = "со всеми"
+		}
+		ins := r
+		if quote {
+			ins = `"` + r + `"`
+		}
+		out = append(out, cmItem{r, ins, detail, CompRule})
+	}
+	return out
 }
 
 func cmValueEnd(t cmTok) bool {
@@ -617,7 +678,7 @@ func cmCodeItems(c *cmCtx, env *CompleteEnv, f *cmFile) []cmItem {
 	n := len(t)
 
 	if c.afterDot {
-		return append(append([]cmItem{}, cmProperties...), cmDotExtra...)
+		return append(append(append([]cmItem{}, cmProperties...), cmUIProperties...), cmDotExtra...)
 	}
 	if c.inBrace {
 		if n == 0 || cmExprStart(t[n-1]) {
@@ -684,6 +745,8 @@ func cmCodeItems(c *cmCtx, env *CompleteEnv, f *cmFile) []cmItem {
 			return []cmItem{{"pressed", "pressed", "в кадр нажатия", CompEvent}, {"released", "released", "в кадр отпускания", CompEvent}, {"held", "held", "пока зажата", CompEvent}}
 		case word(1) == "touch" && n == 2, word(1) == "stop" && word(2) == "touching" && n == 3:
 			return append(quoted(env.Tags, CompTag, "метка"), cmList(env.Objects, CompObject, "объект сцены", false)...)
+		case word(1) == "collide" && n == 2:
+			return cmRules(env, true)
 		case word(1) == "message" && n == 2:
 			return quoted(f.messages, CompMessage, "сообщение")
 		case word(1) == "every" && n >= 3 && cmValueEnd(t[last]):
@@ -757,8 +820,12 @@ func cmCodeItems(c *cmCtx, env *CompleteEnv, f *cmFile) []cmItem {
 		return nil
 	case "move":
 		switch {
+		case n == 2 && word(1) == "and":
+			return cont("slide")
+		case n == 3 && word(1) == "and" && word(2) == "slide":
+			return cont("by")
 		case n == 1:
-			out := []cmItem{{"left", "left ", "влево", CompValue}, {"right", "right ", "вправо", CompValue},
+			out := []cmItem{{"and", "and slide by ", "двигать тело со скольжением", CompValue}, {"left", "left ", "влево", CompValue}, {"right", "right ", "вправо", CompValue},
 				{"up", "up ", "вверх", CompValue}, {"down", "down ", "вниз", CompValue}, {"to", "to ", "перенести в точку", CompValue}}
 			return append(out, cmVars(f)...)
 		case n == 2 && word(1) != "to":

@@ -13,8 +13,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/vide2d/vide-studio/internal/projfs"
-	"github.com/vide2d/vide-studio/internal/scene"
+	"github.com/mefoxdev/vide-formats/projfs"
+	"github.com/mefoxdev/vide-formats/scene"
 )
 
 // player runs the game in a separate vide-run process. At most one game runs

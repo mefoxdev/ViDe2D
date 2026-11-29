@@ -12,7 +12,8 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"golang.org/x/image/font/gofont/goregular"
 
-	"github.com/vide2d/vide-studio/internal/scene"
+	"github.com/mefoxdev/vide-formats/scene"
+	"github.com/vide2d/vide-studio/internal/uilayout"
 )
 
 // Game is the Ebitengine front end: it feeds real elapsed time to the
@@ -29,6 +30,18 @@ type Game struct {
 	scrW    int     // size of the window in layout pixels, as of the last Layout
 	scrH    int
 	drawBuf []*Entity // reused by drawWorld
+
+	uiR      *UIRenderer
+	uiPrev   bool            // the pointer was down in the previous frame
+	uiOwns   bool            // the current press belongs to the UI: the game does not see it
+	uiMasked map[string]bool // game keys the UI used and that stay hidden until released
+	t0       time.Time
+
+	// the drive tool (drive.go); nil in a normal run
+	drive       *Driver
+	shotsDir    string
+	pendingShot string
+	driveErr    error
 }
 
 // NewGame prepares a game for a loaded world.
@@ -40,6 +53,7 @@ func NewGame(w *World, src *Source) *Game {
 	return &Game{
 		Sim: NewSim(w), images: NewImages(src), tex: map[string]*ebiten.Image{},
 		face: face, faces: map[int]*text.GoTextFace{}, scale: 1,
+		uiR: NewUIRenderer(), uiMasked: map[string]bool{}, t0: time.Now(),
 	}
 }
 
@@ -82,10 +96,26 @@ func (g *Game) Update() error {
 	if ebiten.IsKeyPressed(ebiten.KeyControl) && ebiten.IsKeyPressed(ebiten.KeyQ) {
 		return ebiten.Termination
 	}
-	if in, ok := g.Sim.World.Input.(*InputState); ok {
-		pollKeys(in)
-		w := g.Sim.World
-		pollMouse(in, Fit(g.scrW, g.scrH, w.ViewW, w.ViewH, w.ImageMode))
+	w := g.Sim.World
+	var res uilayout.Result
+	if g.drive != nil { // scripted input instead of the real devices
+		if g.driveErr != nil {
+			return g.driveErr
+		}
+		var err error
+		if res, err = g.driveFrameInput(); err != nil {
+			return err
+		}
+	} else if ui := w.UI(); ui != nil {
+		res = g.updateUI(ui)
+	}
+	if in, ok := w.Input.(*InputState); ok && g.drive == nil {
+		if res.WantsText {
+			releaseKeys(in) // a text field is typing: the game's keys stay still
+		} else {
+			pollKeys(in, g.uiMasked)
+		}
+		pollMouse(in, Fit(g.scrW, g.scrH, w.ViewW, w.ViewH, w.ImageMode), g.uiOwns)
 	}
 	now := time.Now()
 	dt := time.Duration(0)
@@ -123,6 +153,18 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	}
 	g.view.Fill(color.RGBA{0x10, 0x11, 0x14, 0xff})
 	g.drawWorld(g.view, g.Sim.Clock.Alpha())
+	defer func() {
+		if ui := w.UI(); ui != nil {
+			now := time.Since(g.t0).Seconds()
+			if g.drive != nil {
+				now = g.drive.Clock()
+			}
+			g.uiR.Draw(screen, ui, now)
+		}
+		if g.pendingShot != "" {
+			g.capture(screen)
+		}
+	}()
 
 	screen.Fill(color.Black) // letterbox bars
 	b := screen.Bounds()

@@ -6,25 +6,45 @@ import (
 
 	"github.com/hajimehoshi/ebiten/v2"
 
-	"github.com/vide2d/vide-studio/internal/assets"
-	"github.com/vide2d/vide-studio/internal/scene"
+	"github.com/mefoxdev/vide-formats/assets"
+	"github.com/mefoxdev/vide-formats/scene"
 	"github.com/vide2d/vide-studio/internal/ui"
 )
 
+// Limits of the texture cache: pixels of the cached GPU images (RGBA, 4 bytes
+// each) and the number of images.
+const (
+	maxTextureBytes   = 128 << 20
+	maxTextureEntries = 512
+)
+
 // textures lazily decodes assets into GPU images. Failed loads are remembered
-// until reset so that a broken file is not re-read every frame.
+// until reset so that a broken file is not re-read every frame. The cache is
+// bounded: over the budget it is emptied (and the GPU images released), and
+// what is visible is reloaded by the next frames.
 type textures struct {
 	root   string
 	cache  map[string]*ebiten.Image
 	failed map[string]error
+	bytes  int
 }
 
 func newTextures(root string) *textures {
 	return &textures{root: root, cache: map[string]*ebiten.Image{}, failed: map[string]error{}}
 }
 
+// free releases the GPU memory of every cached image.
+func (t *textures) free() {
+	for _, img := range t.cache {
+		if img != nil {
+			img.Deallocate()
+		}
+	}
+}
+
 func (t *textures) reset() {
-	t.cache, t.failed = map[string]*ebiten.Image{}, map[string]error{}
+	t.free()
+	t.cache, t.failed, t.bytes = map[string]*ebiten.Image{}, map[string]error{}, 0
 }
 
 // get returns the image for rel, or nil if it cannot be loaded.
@@ -40,8 +60,16 @@ func (t *textures) get(rel string) *ebiten.Image {
 		t.failed[rel] = err
 		return nil
 	}
+	b := src.Bounds()
+	size := b.Dx() * b.Dy() * 4
+	if len(t.cache) >= maxTextureEntries || t.bytes+size > maxTextureBytes {
+		// Over the budget. Images returned earlier in this frame may still be
+		// drawn, so they are released by the garbage collector, not here.
+		t.cache, t.bytes = map[string]*ebiten.Image{}, 0
+	}
 	img := ebiten.NewImageFromImage(src)
 	t.cache[rel] = img
+	t.bytes += size
 	return img
 }
 
