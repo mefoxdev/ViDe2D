@@ -17,11 +17,11 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
 	"github.com/mefoxdev/vide-formats/assets"
-	"github.com/vide2d/vide-studio/internal/dock"
 	"github.com/mefoxdev/vide-formats/phys"
 	"github.com/mefoxdev/vide-formats/project"
 	"github.com/mefoxdev/vide-formats/projfs"
 	"github.com/mefoxdev/vide-formats/scene"
+	"github.com/vide2d/vide-studio/internal/dock"
 	"github.com/vide2d/vide-studio/internal/ui"
 )
 
@@ -86,18 +86,16 @@ type Studio struct {
 	dock       *dock.Dock
 	tex        *textures
 	code       code
-	vimg       vimgState
-	vimgPrefs  vimgPrefs
-	vimgOut    map[string]string // .vimg -> PNG its Export PNG wrote this session
-	oldVer     map[string]int    // documents opened from an older format: path -> version
-	prefs      studioPrefs       // saved viewport toggles (studio.json)
-	inspScroll int               // inspector scroll, pixels
-	inspFor    *scene.Node       // the node the inspector scroll belongs to
-	ruleUI     ruleEditorState   // collision rule editor (physics_ui.go)
-	shapeC     shapeCache        // collision overlay shapes of the last frames
-	shapeGen   int               // bumped by edits that change shapes
-	flatCut    bool              // the last flatten stopped at its budget
-	overhangs  int               // colliders that stick out of their chunk (last overlay walk)
+	assets     assetView
+	oldVer     map[string]int  // documents opened from an older format: path -> version
+	prefs      studioPrefs     // saved viewport toggles (studio.json)
+	inspScroll int             // inspector scroll, pixels
+	inspFor    *scene.Node     // the node the inspector scroll belongs to
+	ruleUI     ruleEditorState // collision rule editor (physics_ui.go)
+	shapeC     shapeCache      // collision overlay shapes of the last frames
+	shapeGen   int             // bumped by edits that change shapes
+	flatCut    bool            // the last flatten stopped at its budget
+	overhangs  int             // colliders that stick out of their chunk (last overlay walk)
 	primCache  map[*phys.Shape]primEntry
 	projTags   projTagCache // tags used in the project, for rule suggestions
 	proj       projState
@@ -131,7 +129,6 @@ func New(path string) *Studio {
 	}
 	s := &Studio{ui: ui.New(), zoom: 2, path: path}
 	s.dock = dock.New(loadLayout(), panelTitles)
-	s.vimgPrefs = loadVimgPrefs(vimgPrefsPath())
 	s.prefs = loadStudioPrefs(studioPrefsPath())
 	s.proj.dir = projDirFor(path)
 	s.tex = newTextures(s.proj.dir)
@@ -279,7 +276,6 @@ func (s *Studio) Update() error {
 	if modal {
 		u.Pressed, u.Wheel, u.RightPressed = false, 0, false
 		s.code.focus, u.External = false, false
-		s.vimg.focus = false
 	}
 
 	if !modal {
@@ -312,13 +308,8 @@ func (s *Studio) Update() error {
 		s.code.focus = false
 		u.External = false
 	}
-	vimgShown := false
-	if r, ok := rects[panelVimg]; ok {
-		s.vimgPanel(r)
-		vimgShown = true
-	} else {
-		s.vimg.focus = false
-		s.vimg.cancelDrag()
+	if r, ok := rects[panelAssets]; ok {
+		s.assetsPanel(r)
 	}
 	if r, ok := rects[panelProject]; ok {
 		s.projPanel(r)
@@ -337,14 +328,11 @@ func (s *Studio) Update() error {
 		}
 	}
 	if !modal {
-		vimgActive := vimgShown && s.vimg.focus && s.vimg.open()
-		if inpututil.IsKeyJustPressed(ebiten.KeyTab) && !u.Focused() && !vimgActive && plainTab(ebiten.IsKeyPressed(ebiten.KeyControl), ebiten.IsKeyPressed(ebiten.KeyShift), ebiten.IsKeyPressed(ebiten.KeyAlt)) {
+		if inpututil.IsKeyJustPressed(ebiten.KeyTab) && !u.Focused() && plainTab(ebiten.IsKeyPressed(ebiten.KeyControl), ebiten.IsKeyPressed(ebiten.KeyShift), ebiten.IsKeyPressed(ebiten.KeyAlt)) {
 			s.mode = s.nextMode()
 		}
 		if ebiten.IsKeyPressed(ebiten.KeyControl) && inpututil.IsKeyJustPressed(ebiten.KeyS) && !u.Focused() {
-			if vimgActive { // Ctrl+S saves what the user is working on
-				s.saveVimg()
-			} else if themeKeys {
+			if themeKeys {
 				s.saveThemeCmd()
 			} else {
 				s.save()
@@ -375,10 +363,6 @@ func (s *Studio) confirmClose() bool {
 	}
 	if s.themeEd.dirty() {
 		names = append(names, "theme "+s.themeEd.rel)
-	}
-	s.vimg.finishStroke() // a stroke still being drawn belongs to the image
-	if s.vimg.dirty() {
-		names = append(names, "image "+s.vimg.rel)
 	}
 	if len(names) == 0 || (s.closeWarnAt != 0 && s.tick-s.closeWarnAt < 600) {
 		return true
@@ -744,7 +728,7 @@ func (s *Studio) viewport(r image.Rectangle) {
 		return
 	}
 	s.uiPrev.release() // nothing of the UI view is kept while it is not shown
-	if (!s.camMoved || (inpututil.IsKeyJustPressed(ebiten.KeyF) && !u.Focused() && !s.vimg.focus)) && r.Dx() > 0 {
+	if (!s.camMoved || (inpututil.IsKeyJustPressed(ebiten.KeyF) && !u.Focused())) && r.Dx() > 0 {
 		s.camMoved = false
 		s.originX = float64(r.Min.X) + float64(r.Dx()-gameW*s.zoom)/2
 		s.originY = float64(r.Min.Y) + float64(r.Dy()-gameH*s.zoom)/2
@@ -1096,21 +1080,21 @@ const (
 	panelConsole   dock.PanelID = "console"
 	panelProject   dock.PanelID = "project"
 	panelCode      dock.PanelID = "vcode"
-	panelVimg      dock.PanelID = "vimg"
+	panelAssets    dock.PanelID = "assets"
 	panelTheme     dock.PanelID = "theme"
 )
 
 var (
-	allPanels   = []dock.PanelID{panelScene, panelViewport, panelInspector, panelConsole, panelProject, panelCode, panelVimg, panelTheme}
+	allPanels   = []dock.PanelID{panelScene, panelViewport, panelInspector, panelConsole, panelProject, panelCode, panelAssets, panelTheme}
 	panelTitles = map[dock.PanelID]string{
-		panelScene: "Object", panelViewport: "Viewport", panelInspector: "Inspector", panelConsole: "Console", panelProject: "Project", panelCode: "VCode", panelVimg: "Vimg", panelTheme: "Theme",
+		panelScene: "Object", panelViewport: "Viewport", panelInspector: "Inspector", panelConsole: "Console", panelProject: "Project", panelCode: "VCode", panelAssets: "Assets", panelTheme: "Theme",
 	}
 )
 
 func defaultLayout() *dock.Node {
 	return &dock.Node{Dir: dock.SplitV, Ratio: 0.66,
 		A: &dock.Node{Dir: dock.SplitH, Ratio: 0.19, A: dock.Leaf(panelScene),
-			B: &dock.Node{Dir: dock.SplitH, Ratio: 0.8, A: dock.Leaf(panelViewport, panelTheme, panelCode, panelVimg), B: dock.Leaf(panelInspector)}},
+			B: &dock.Node{Dir: dock.SplitH, Ratio: 0.8, A: dock.Leaf(panelViewport, panelTheme, panelCode, panelAssets), B: dock.Leaf(panelInspector)}},
 		B: &dock.Node{Dir: dock.SplitH, Ratio: 0.62, A: dock.Leaf(panelProject), B: dock.Leaf(panelConsole)}}
 }
 
@@ -1124,7 +1108,7 @@ func layoutPath() string {
 
 // newPanels maps panels added after the first release to the panel they are
 // docked after when an older saved layout does not have them yet.
-var newPanels = map[dock.PanelID]dock.PanelID{panelVimg: panelCode, panelTheme: panelViewport}
+var newPanels = map[dock.PanelID]dock.PanelID{panelAssets: panelCode, panelTheme: panelViewport}
 
 // parseLayout reads a saved layout. A layout saved before a panel existed
 // (see newPanels) still loads: the new panel is added next to its anchor.

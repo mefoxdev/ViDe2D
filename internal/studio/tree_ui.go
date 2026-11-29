@@ -643,7 +643,7 @@ func (s *Studio) moveSelected(delta int) {
 // a menu is going on.
 func (s *Studio) treeKeys(rows []treeRow) {
 	u, t := s.ui, &s.tree
-	if !(t.focus || u.Hover(t.rect)) || u.Focused() || s.vimg.focus || s.code.focus || s.modalOpen() ||
+	if !(t.focus || u.Hover(t.rect)) || u.Focused() || s.code.focus || s.modalOpen() ||
 		t.drag != nil || t.press != nil || t.renaming != nil || s.sel == nil {
 		return
 	}

@@ -12,11 +12,8 @@ import (
 func TestImagesVimg(t *testing.T) {
 	root := t.TempDir()
 	d, _ := vimg.New(3, 2)
-	e := vimg.NewEditor(d)
-	s, _ := e.BeginStroke(0, 0, nil)
-	s.Set(2, 1, 5)
+	d.Frames[0].Layers[0].Pix[1*3+2] = 5
 	d.Palette[5] = color.NRGBA{9, 8, 7, 255}
-	s.Commit()
 	data, err := vimg.Marshal(d)
 	if err != nil {
 		t.Fatal(err)

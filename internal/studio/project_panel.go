@@ -256,8 +256,8 @@ func (s *Studio) projPanel(r image.Rectangle) {
 		}
 	}
 	x += 82
-	if u.Button(image.Rect(x, by, x+54, by+24), "Edit", p.selKind == projfs.KindImage && p.sel != "") {
-		s.editImage(p.sel)
+	if u.Button(image.Rect(x, by, x+54, by+24), "View", isVimgPath(p.sel) || isVtunePath(p.sel)) {
+		s.openAsset(p.sel)
 	}
 	x += 60
 	if u.Button(image.Rect(x, by, x+76, by+24), "+ Theme", p.dir != "") {
@@ -381,8 +381,8 @@ func (s *Studio) projClick(e *projfs.Entry) {
 		p.collapsed[e.Path] = !p.collapsed[e.Path] // a single click toggles a folder
 	case double && e.Kind == projfs.KindCode:
 		s.openInCode(e.Path)
-	case double && e.Kind == projfs.KindImage && isVimgPath(e.Path):
-		s.openVimg(e.Path)
+	case double && (isVimgPath(e.Path) || isVtunePath(e.Path)):
+		s.openAsset(e.Path)
 	case double && (e.Kind == projfs.KindScene || e.Kind == projfs.KindObject || e.Kind == projfs.KindMap):
 		s.openDoc(e.Path)
 	case double && e.Kind == projfs.KindTheme:
@@ -415,9 +415,9 @@ func (s *Studio) projPreview(r image.Rectangle) {
 		projfs.KindTheme: "UI theme", projfs.KindFont: "Font",
 	}[p.selKind]
 	if p.selKind == projfs.KindImage {
-		label = "Image (PNG): Edit converts it to .vimg"
+		label = "Image (PNG)"
 		if isVimgPath(p.sel) {
-			label = "Image (.vimg): double-click to edit"
+			label = "Image (.vimg): double-click to view; edit in Vimg"
 		}
 	}
 	u.Text(line(2), u.FitText(label, float64(r.Dx()-16)), col)
@@ -528,18 +528,4 @@ func projDirFor(file string) string {
 		return ""
 	}
 	return projfs.FileRoot(file)
-}
-
-func isVimgPath(rel string) bool { return strings.HasSuffix(strings.ToLower(rel), ".vimg") }
-
-// editImage opens an image in the Vimg panel: a .vimg directly, a PNG
-// converted to a new .vimg next to it (the PNG stays as it is).
-func (s *Studio) editImage(rel string) {
-	if isVimgPath(rel) {
-		s.openVimg(rel)
-		return
-	}
-	if err := s.convertPNG(rel); err != nil {
-		s.Logf("Cannot convert %s: %v", rel, err)
-	}
 }
