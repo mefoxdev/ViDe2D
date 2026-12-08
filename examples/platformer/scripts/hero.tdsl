@@ -1,50 +1,124 @@
-# hero.tdsl — бег, прыжок, гравитация, монеты, смерть и чекпоинты
+# hero.tdsl — бег на WASD, спринт, прыжки (в том числе в воздухе), рывок, гравитация, монеты, смерть и чекпоинты
 
 shared coins = 0
 shared deaths = 0
 shared finished = no
+shared stamina = 100
 
 var speed = 90
+var sprint_speed = 155
 var gravity = 650
 var jump_speed = 270
 var vy = 0
 var coyote = 0
+var air_jump = 1
 var start_x = 0
 var start_y = 0
 var level_end = 3200
 
+var stamina_max = 100
+var jump_cost = 33.333
+var sprint_cost = 30
+var stamina_regen = 25
+var dash_speed = 320
+var dash_time = 0.16
+var dash_left = 0
+var dash_dir = 0
+var dash_cool = 0
+var dash_cool_max = 0.45
+var tap_window = 0.25
+var last_a = -10
+var last_d = -10
+var t = 0
+
 when start
 	start_x = x
 	start_y = y
+	stamina = stamina_max
 
 to jump()
-	if coyote > 0 and not finished
+	if finished
+		return
+	if stamina < jump_cost
+		return
+	if coyote > 0
+		# прыжок с земли (и сразу после схода с края)
 		vy = -jump_speed
 		coyote = 0
+		air_jump = 1
+		stamina -= jump_cost
+	else if air_jump > 0
+		# прыжок в воздухе, один за прыжок с земли
+		vy = -jump_speed
+		air_jump -= 1
+		stamina -= jump_cost
+
+to dash(side)
+	if finished
+		return
+	if dash_cool > 0
+		return
+	dash_dir = side
+	dash_left = dash_time
+	dash_cool = dash_cool_max
 
 to die()
 	move to start_x, start_y
 	vy = 0
+	air_jump = 1
+	stamina = stamina_max
 	deaths += 1
 
+when key w pressed
+	jump()
 when key space pressed
 	jump()
-when key up pressed
-	jump()
+
+# двойное нажатие d или a — рывок в эту сторону
+when key d pressed
+	if t - last_d < tap_window
+		dash(1)
+	last_d = t
+
+when key a pressed
+	if t - last_a < tap_window
+		dash(-1)
+	last_a = t
 
 when update
-	var dx = 0
+	t += 1 per second
+	if dash_cool > 0
+		dash_cool -= 1 per second
+	var move_dir = 0
 	if not finished
-		if key left is held
-			dx -= speed
-		if key right is held
-			dx += speed
-	vy += gravity per second
-	vy = min(vy, 420)
-	move and slide by dx per second, vy per second
+		if key a is held
+			move_dir -= 1
+		if key d is held
+			move_dir += 1
+	var run_speed = speed
+	if move_dir is not 0 and key shift is held and stamina > 0
+		# спринт: быстрее, но тратит стамину
+		run_speed = sprint_speed
+		stamina -= sprint_cost per second
+		if stamina < 0
+			stamina = 0
+	else
+		stamina += stamina_regen per second
+		if stamina > stamina_max
+			stamina = stamina_max
+	if dash_left > 0
+		# рывок: летим вбок, гравитация на это время выключена
+		dash_left -= 1 per second
+		vy = 0
+		move and slide by dash_dir * dash_speed per second, 0
+	else
+		vy += gravity per second
+		vy = min(vy, 420)
+		move and slide by move_dir * run_speed per second, vy per second
 	if on_floor
 		vy = 0
 		coyote = 6
+		air_jump = 1
 	else
 		coyote -= 1
 	if on_ceiling and vy < 0

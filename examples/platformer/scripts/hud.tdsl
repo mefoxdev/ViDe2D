@@ -9,7 +9,7 @@ when start
 when update
 	if not finished
 		t += 1 per second
-		text = "Монеты: {coins}/{total}   Время: {floor(t)} с   Падений: {deaths}"
+		text = "Монеты: {coins}/{total}   Время: {floor(t)} с   Падений: {deaths}   Стамина: {round(stamina)}"
 
 when message "win"
 	var banner = find("banner")
