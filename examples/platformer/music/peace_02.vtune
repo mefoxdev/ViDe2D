@@ -1,0 +1,930 @@
+{
+  "version": 1,
+  "title": "Мир 2 — Дорога домой (Am G F E)",
+  "bpm": 88,
+  "channels": [
+    {
+      "name": "lead",
+      "wave": "square",
+      "volume": 45,
+      "duty": 25
+    },
+    {
+      "name": "pad",
+      "wave": "triangle",
+      "volume": 40
+    },
+    {
+      "name": "bass",
+      "wave": "triangle",
+      "volume": 75
+    }
+  ],
+  "patterns": [
+    {
+      "name": "main",
+      "rows": [
+        [
+          {
+            "pitch": 69,
+            "volume": 100
+          },
+          {
+            "pitch": 57,
+            "volume": 100
+          },
+          {
+            "pitch": 45,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": 71,
+            "volume": 100
+          },
+          {
+            "pitch": 64,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": 72,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": 72,
+            "volume": 100
+          },
+          {
+            "pitch": 57,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": 71,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": 69,
+            "volume": 100
+          },
+          {
+            "pitch": 64,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": 67,
+            "volume": 100
+          },
+          {
+            "pitch": 55,
+            "volume": 100
+          },
+          {
+            "pitch": 43,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": 69,
+            "volume": 100
+          },
+          {
+            "pitch": 62,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": 71,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": 71,
+            "volume": 100
+          },
+          {
+            "pitch": 55,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": 69,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": 67,
+            "volume": 100
+          },
+          {
+            "pitch": 62,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": 65,
+            "volume": 100
+          },
+          {
+            "pitch": 53,
+            "volume": 100
+          },
+          {
+            "pitch": 41,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": 67,
+            "volume": 100
+          },
+          {
+            "pitch": 60,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": 69,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": 69,
+            "volume": 100
+          },
+          {
+            "pitch": 53,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": 72,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": 69,
+            "volume": 100
+          },
+          {
+            "pitch": 60,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": 64,
+            "volume": 100
+          },
+          {
+            "pitch": 52,
+            "volume": 100
+          },
+          {
+            "pitch": 40,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": 68,
+            "volume": 100
+          },
+          {
+            "pitch": 59,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": 71,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": 68,
+            "volume": 100
+          },
+          {
+            "pitch": 52,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": 76,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": 74,
+            "volume": 100
+          },
+          {
+            "pitch": 59,
+            "volume": 100
+          },
+          {
+            "pitch": 47,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": 71,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ],
+        [
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          },
+          {
+            "pitch": -1,
+            "volume": 100
+          }
+        ]
+      ]
+    }
+  ],
+  "order": [
+    0
+  ],
+  "loop": true
+}
