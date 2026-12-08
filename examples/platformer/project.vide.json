@@ -983,14 +983,14 @@
       {
         "name": "slime0",
         "kind": "Sprite",
-        "x": 90,
+        "x": 150,
         "y": 140,
         "w": 12,
         "h": 10,
         "color": "#8a8f9c",
         "texture": "assets/slime.png",
         "tag": "enemy",
-        "script": "scripts/slime0.tdsl"
+        "script": "scripts/slime.tdsl"
       },
       {
         "name": "checkpoint1",
