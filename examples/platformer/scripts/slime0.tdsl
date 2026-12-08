@@ -1,0 +1,31 @@
+# slime0.tdsl — слизень справа от героя: ходит туда-сюда и отступает, чтобы не коснуться героя
+
+var dir = 1
+var x0 = 0
+var walk = 56
+var keep = 22
+var flee = 120
+var speed = 35
+
+when start
+	x0 = x
+
+when update
+	var hero = find("hero")
+	var hero_x = -1000
+	if hero is not nothing
+		hero_x = hero.x
+	# сколько пикселей между героем и слизнем
+	var gap = x - hero_x - width
+	if gap < keep and x < x0 + walk + flee
+		# герой подошёл — отходим вправо, быстрее, чем он бежит
+		dir = 1
+		speed = 120
+	else
+		speed = 35
+		if x >= x0 + walk
+			dir = -1
+		else if x <= x0
+			dir = 1
+	move right by dir * speed per second
+	flip = dir < 0
