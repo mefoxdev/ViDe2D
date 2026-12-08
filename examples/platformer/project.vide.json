@@ -919,7 +919,7 @@
         "h": 8,
         "color": "#8a8f9c",
         "texture": "assets/spikes.png",
-        "tag": "enemy"
+        "tag": "hazard"
       },
       {
         "name": "spikes2",
@@ -930,7 +930,7 @@
         "h": 8,
         "color": "#8a8f9c",
         "texture": "assets/spikes.png",
-        "tag": "enemy"
+        "tag": "hazard"
       },
       {
         "name": "slime1",

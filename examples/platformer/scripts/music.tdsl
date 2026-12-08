@@ -64,6 +64,9 @@ when update
 	for each e in all("enemy")
 		if distance(hero, e) < near
 			danger = yes
+	for each e in all("hazard")
+		if distance(hero, e) < near
+			danger = yes
 	if danger
 		calm = 0
 		if not in_battle

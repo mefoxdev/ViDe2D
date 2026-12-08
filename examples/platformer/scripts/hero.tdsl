@@ -9,6 +9,7 @@ var speed = 90
 var sprint_speed = 155
 var gravity = 650
 var jump_speed = 270
+var stomp_speed = 240
 var vy = 0
 var coyote = 0
 var air_jump = 1
@@ -134,6 +135,18 @@ when touch "coin"
 	play sound "coin.wav"
 
 when touch "enemy"
+	# прыжок сверху на моба: падаем и попали в него выше его низа — моб гибнет, герой отскакивает
+	if vy > 0 and y + height < other.y + other.height
+		destroy other
+		vy = -stomp_speed
+		coyote = 0
+		air_jump = 1
+		play sound "stomp.wav"
+	else
+		die()
+
+when touch "hazard"
+	# шипы — всегда смерть, сверху на них не прыгнуть
 	die()
 
 when touch "checkpoint"
