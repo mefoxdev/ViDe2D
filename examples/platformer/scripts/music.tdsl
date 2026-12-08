@@ -1,0 +1,76 @@
+# music.tdsl — фоновая музыка: мирные части, когда спокойно, боевые — рядом с врагом
+
+var near = 90
+var in_battle = no
+var calm = 0
+var last_peace = 0
+var last_battle = 0
+
+to peace_path(n)
+	if n is 2
+		return "music/peace_02.vtune"
+	else if n is 3
+		return "music/peace_03.vtune"
+	else if n is 4
+		return "music/peace_04.vtune"
+	else if n is 5
+		return "music/peace_05.vtune"
+	else if n is 6
+		return "music/peace_06.vtune"
+	else if n is 7
+		return "music/peace_07.vtune"
+	else if n is 8
+		return "music/peace_08.vtune"
+	else if n is 9
+		return "music/peace_09.vtune"
+	else if n is 10
+		return "music/peace_10.vtune"
+	return "music/peace_01.vtune"
+
+to battle_path(n)
+	if n is 2
+		return "music/battle_02.vtune"
+	else if n is 3
+		return "music/battle_03.vtune"
+	else if n is 4
+		return "music/battle_04.vtune"
+	else if n is 5
+		return "music/battle_05.vtune"
+	return "music/battle_01.vtune"
+
+to play_peace()
+	var n = random(1, 10)
+	if n is last_peace
+		n = random(1, 10)
+	last_peace = n
+	play music peace_path(n)
+
+to play_battle()
+	var n = random(1, 5)
+	if n is last_battle
+		n = random(1, 5)
+	last_battle = n
+	play music battle_path(n)
+
+when start
+	play_peace()
+
+when update
+	var hero = find("hero")
+	if hero is nothing
+		return
+	# враг рядом — бой
+	var danger = no
+	for each e in all("enemy")
+		if distance(hero, e) < near
+			danger = yes
+	if danger
+		calm = 0
+		if not in_battle
+			in_battle = yes
+			play_battle()
+	else if in_battle
+		calm += 1 per second
+		if calm > 1
+			in_battle = no
+			play_peace()

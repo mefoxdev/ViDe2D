@@ -1026,6 +1026,13 @@
         "tag": "goal"
       },
       {
+        "name": "music",
+        "kind": "Node",
+        "x": 0,
+        "y": 0,
+        "script": "scripts/music.tdsl"
+      },
+      {
         "name": "hero",
         "kind": "Body",
         "x": 30,
