@@ -989,7 +989,7 @@
         "h": 10,
         "color": "#8a8f9c",
         "texture": "assets/slime.png",
-        "tag": "slime",
+        "tag": "enemy",
         "script": "scripts/slime0.tdsl"
       },
       {
