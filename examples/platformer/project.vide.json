@@ -1051,7 +1051,7 @@
             "w": 16,
             "h": 16,
             "color": "#8a8f9c",
-            "texture": "assets/hero.png"
+            "texture": "assets/hero2.vimg"
           },
           {
             "name": "box",
